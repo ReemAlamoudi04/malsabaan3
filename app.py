@@ -9,6 +9,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 from storage import Store
 from admin import show_admin
+from privacy_config import PrivacyConfig
+from security_monitor import deliver_alerts
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="Admin panel" if st.query_params.get("admin") == "1" else "Mohammed Al Sabaan | محمد السبعان", page_icon=str(ROOT / "website/assets/logo-mark.png"), layout="wide", initial_sidebar_state="collapsed")
@@ -25,9 +27,12 @@ def storage():
 
 try:
     store = storage()
+    policy = PrivacyConfig.load(secret)
+    if store.maintenance_due():
+        store.purge_expired(policy)
     phone = '966583077488'
     if st.query_params.get('admin') == '1':
-        show_admin(store, secret('ADMIN_PASSWORD'), phone)
+        show_admin(store, secret('ADMIN_PASSWORD'), phone, secret)
         st.stop()
     contact = store.settings(phone)
     contact['whatsapp'] = phone
@@ -59,16 +64,26 @@ body{background:#183756}
 if 'event_nonce' not in st.session_state:
     st.session_state.event_nonce = secrets.token_urlsafe(24)
 website = components.declare_component('alsabaan_website', path=str(ROOT / 'website'))
-event = website(contact=contact, nonce=st.session_state.event_nonce, receipt=st.session_state.get('receipt'), key='firm-website', default=None)
+event = website(contact=contact, privacy=policy.public(), nonce=st.session_state.event_nonce, receipt=st.session_state.get('receipt'), key='firm-website', default=None)
 if isinstance(event, dict) and event.get('id') != st.session_state.get('last_event'):
     ident = event.get('id')
     if not isinstance(ident, str) or len(ident) > 40 or event.get('nonce') != st.session_state.event_nonce:
         st.stop()
     receipt = {'id': ident, 'ok': False}
     try:
-        if event.get('kind') == 'visit':
+        if event.get('kind') in ('visit','request','consent') and not policy.approved:
+            raise ValueError('Privacy configuration must be approved before collection.')
+        if event.get('kind') == 'delete_data':
+            if event.get('confirmed') is not True:
+                raise ValueError('Deletion confirmation required')
+            store.delete_owned_data(event.get('owner_token'))
+        elif event.get('kind') == 'consent':
+            store.record_consent(event.get('owner_token'),'analytics',event.get('decision'),event.get('policy_version'),ident=event['id'])
+        elif event.get('kind') == 'visit':
             store.visit(event, secret('ANALYTICS_SALT', 'alsabaan-demo-anonymous-counts'))
         elif event.get('kind') == 'request':
+            if event.get('attachments'):
+                raise ValueError('New document uploads are not accepted.')
             recent = [t for t in st.session_state.get('request_times', []) if time.time()-t < 600]
             if len(recent) >= 20:
                 raise ValueError('Too many requests; please try again later.')
@@ -78,7 +93,9 @@ if isinstance(event, dict) and event.get('id') != st.session_state.get('last_eve
             raise ValueError('Unsupported event')
         receipt['ok'] = True
     except Exception:
+        store.security_event('invalid_event')
         receipt['error'] = 'We could not save the request. Check your details or try again shortly.'
+    deliver_alerts(store, secret)
     st.session_state.last_event = ident
     st.session_state.receipt = receipt
     st.rerun()

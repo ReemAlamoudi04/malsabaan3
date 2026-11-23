@@ -360,21 +360,14 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
             </div>
             <div class="field full" data-f="details">
               <label for="f-details"><span data-i="fDetails"></span> <span class="req">*</span></label>
-              <textarea id="f-details" maxlength="4000" name="details"></textarea>
-              <span class="err" data-err aria-live="polite"></span>
-            </div>
-            <div class="field full" data-f="files">
-              <span class="field-label" id="files-label" data-i="fFiles"></span>
-              <input class="file-input" id="f-files" name="files" type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" aria-labelledby="files-label" aria-describedby="files-hint">
-              <label class="file-btn" for="f-files"><span data-i="filePick"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 11.5-8.2 8.2a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.6a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></label>
-              <span class="file-hint" id="files-hint" data-i="fileHint"></span>
-              <ul class="file-list" id="fileList" hidden></ul>
+              <textarea id="f-details" maxlength="4000" name="details" aria-describedby="details-hint"></textarea>
+              <span class="file-hint" id="details-hint" data-i="fDetailsHint"></span>
               <span class="err" data-err aria-live="polite"></span>
             </div>
             <div class="field full" data-f="consent">
               <label class="consent" for="f-consent">
                 <input id="f-consent" name="consent" type="checkbox">
-                <span data-i="fConsent"></span>
+                <span><span data-i="fConsent"></span> <a href="#privacy" data-i="privacyLink"></a></span>
               </label>
               <span class="err" data-err aria-live="polite"></span>
             </div>
@@ -404,6 +397,8 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
           <h3 data-i="privacyStorageH"></h3><p data-i="privacyStorageP"></p>
           <h3 data-i="privacyWhatsH"></h3><p data-i="privacyWhatsP"></p>
           <h3 data-i="privacyChoiceH"></h3><p data-i="privacyChoiceP"></p>
+          <div id="privacyFacts"></div>
+
           <button type="button" id="privacyCookieSettings" class="btn" data-i="cookieSettings"></button>
           <a href="#top" class="privacy-home" data-i="navHome"></a>
         </div>
@@ -477,6 +472,7 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
 <script src="contact-config.js"></script>
 <script>
 /* Public settings supplied by the server; no credentials belong here. */
+var privacyPolicy={version:'2026-11-22.1',provider:'Streamlit Community Cloud (Snowflake)',country:'United States',requestsDays:30,analyticsDays:30,securityDays:90,dsrDays:730,approved:false};
 var CONTACT = {phoneIntl:'',whatsIntl:'',whatsRaw:'',email:'',mapsUrl:'https://maps.app.goo.gl/cBHxwKfLqGYcoLCr8',addrAr:'جدة، المملكة العربية السعودية',addrEn:'Jeddah, Saudi Arabia'};
 
 /* ===== icon set ===== */
@@ -522,20 +518,22 @@ ar:{
  formLede:"نرجو تعبئة البيانات التالية لنتمكن من فهم طلبك والتواصل معك.",
  fName:"الاسم الكامل",fMobile:"رقم الجوال",fEmail:"البريد الإلكتروني",fService:"نوع الاستشارة",fPick:"اختر نوع الاستشارة",
  types:["استشارات قانونية عامة","قضايا التقاضي والتمثيل القانوني","خدمات الشركات والأعمال","التوثيق والخدمات العقارية","أخرى"],
- fSubject:"موضوع الاستشارة",fDetails:"وصف مختصر للموضوع",fFiles:"إرفاق المستندات (اختياري)",
- filePick:"اختر الملفات",fileHint:"PDF أو Word أو صور، حتى ٣ ملفات، ٥ ميجابايت لكل ملف",fileRemove:"إزالة",fileCount:"عدد المرفقات",
- fConsent:"أوافق على حفظ تفاصيل طلبي لدى المكتب ومشاركتها عبر واتساب للتواصل بشأن الاستشارة.",
+ fSubject:"موضوع الاستشارة",fDetails:"وصف مختصر للموضوع",
+ fDetailsHint:"لا تكتب رقم الهوية أو أي تفاصيل جنائية أو صحية أو بيانات تخص أشخاصًا آخرين. سنطلب ما يلزم بعد تواصلنا معك.",
+
+ fConsent:"أوافق على أن يحفظ المكتب بيانات طلبي ويعالجها للرد على استشارتي، وفق",
  fSubmit:"إرسال طلب الاستشارة",fSending:"جارٍ الإرسال…",
- fNote:"ستفتح محادثة واتساب لمراجعة طلبك وإرساله. يُحفظ الطلب لدى المكتب للمتابعة.",
+ fNote:"بعد حفظ طلبك لدى المكتب، تُفتح محادثة واتساب برسالة عامة لا تتضمن تفاصيل طلبك.",
  eName:"اكتب اسمك الكامل",eMobile:"اكتب رقم جوال صحيحًا، مثل 05XXXXXXXX",eEmail:"اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
  eService:"اختر نوع الاستشارة",eSubject:"اكتب موضوع الاستشارة",eDetails:"اكتب وصفًا مختصرًا للموضوع",eConsent:"الموافقة مطلوبة لإرسال الطلب",
- eFileType:"أرفق ملف PDF أو Word أو صورة بصيغة JPG أو PNG",eFileSize:"اختر ملفًا لا يتجاوز ٥ ميجابايت",eFileCount:"يمكن إرفاق ٣ ملفات كحد أقصى",eFileRead:"تعذّرت قراءة أحد المرفقات. أزله ثم اختره مرة أخرى.",
- cookieSettings:"إعدادات ملفات الارتباط",cookieTitle:"خصوصيتك وخياراتك",cookieText:"نستخدم ملفات الارتباط والتخزين المحلي لحفظ تفضيلاتك، وبموافقتك لقياس زيارات الموقع.",cookieAccept:"الموافقة على الكل",cookieReject:"رفض غير الضروري",cookieCustomize:"تخصيص",cookieEssential:"التفضيلات الضرورية: نحفظ اختيار الخصوصية واللغة في هذا المتصفح.",cookieAnalytics:"السماح بإحصاءات الزيارة",cookieDetails:"اختياري: نستخدم معرّفات مجهولة في تخزين المتصفح لقياس الزيارات. لن تبدأ الإحصاءات دون موافقتك، ويمكنك سحبها من إعدادات ملفات الارتباط في التذييل.",cookieSave:"حفظ الخيارات",
+
+
+ cookieSettings:"إعدادات ملفات الارتباط",cookieTitle:"خصوصيتك وخياراتك",cookieText:"نستخدم ملفات الارتباط والتخزين المحلي لحفظ تفضيلاتك، وبموافقتك لقياس زيارات الموقع.",cookieAccept:"الموافقة على الكل",cookieReject:"رفض غير الضروري",cookieCustomize:"تخصيص",cookieEssential:"التفضيلات الضرورية: نحفظ اختيار الخصوصية واللغة في هذا المتصفح.",cookieAnalytics:"السماح بإحصاءات الزيارة",cookieDetails:"اختياري: نستخدم معرّفًا عشوائيًا مستعارًا في تخزين المتصفح لقياس الزيارات، منفصلًا عن طلبات الاستشارة ولا يرتبط باسمك. لن تبدأ الإحصاءات دون موافقتك، ويمكنك سحبها من إعدادات ملفات الارتباط في التذييل.",cookieSave:"حفظ الخيارات",
  privacyH:"سياسة الخصوصية",
- privacyDataH:"بيانات طلب الاستشارة",privacyDataP:"عند إرسال طلب استشارة، تُحفظ البيانات التي تدخلها، مثل الاسم ورقم الجوال والبريد الإلكتروني وموضوع الطلب والتفاصيل والمرفقات، وتتاح لإدارة المكتب لمتابعة الطلب.",
- privacyStorageH:"ملفات الارتباط والتخزين المحلي",privacyStorageP:"نحفظ اللغة واختيار الخصوصية في متصفحك. عند السماح بالإحصاءات، تُستخدم معرّفات مجهولة لحساب الزيارات والمتصفحات الفريدة. لا يبدأ هذا القياس قبل موافقتك.",
- privacyWhatsH:"التواصل عبر واتساب",privacyWhatsP:"عند المتابعة إلى واتساب، تنتقل إلى خدمة خارجية تخضع لسياسة الخصوصية الخاصة بها. تُسجل نقرة واتساب كطلب تواصل، ولا تؤكد إرسال رسالة.",
- privacyChoiceH:"خياراتك والتواصل معنا",privacyChoiceP:"يمكنك تغيير موافقتك أو سحبها من إعدادات ملفات الارتباط في أي وقت. لطلب مراجعة بيانات استشارتك أو تصحيحها أو حذفها، تواصل مع المكتب على 0583077488.",
+ privacyDataH:"بيانات طلب الاستشارة",privacyDataP:"يجمع المكتب الاسم ورقم الجوال السعودي والبريد والخدمة والموضوع والوصف واللغة وتواريخ الطلب وحالته والملاحظات الداخلية للرد والمتابعة. قد تتضمن الطلبات القديمة مرفقات سابقة؛ النموذج الحالي لا يقبل رفع الملفات. تُحفظ بصمة مفتاح الحذف وسجلات الموافقة المؤرخة لدعم حقوق الخصوصية. الإحصاءات الاختيارية تحفظ معرّف متصفح مُجزّأ مستعارًا وتواريخ الزيارة، دون ربطها بطلبات الاستشارة. لا تُرسل رقم الهوية أو بيانات حساسة غير لازمة.",
+ privacyStorageH:"ملفات الارتباط والتخزين المحلي",privacyStorageP:"نحفظ اللغة واختيار الخصوصية في متصفحك. عند السماح بالإحصاءات، يُستخدم معرّف عشوائي مستعار لحساب الزيارات والمتصفحات الفريدة. هذا المعرّف منفصل عن مفتاح طلبات الاستشارة، فلا تُربط زياراتك باسمك أو بطلبك. لا يبدأ هذا القياس قبل موافقتك.",
+ privacyWhatsH:"التواصل عبر واتساب",privacyWhatsP:"عند اختيار واتساب، تستقبل خدمة Meta رسالة انتقال عامة وبيانات الاتصال التقنية؛ لا يتضمن الرابط بيانات الاستشارة أو المرفقات. الرسائل التي ترسلها لاحقًا تخضع لمعالجة Meta والمكتب وترتيبات احتفاظهما. يُسجّل الانتقال كطلب تواصل، وليس تأكيدًا لإرسال رسالة.",
+ privacyChoiceH:"خياراتك والتواصل معنا",privacyChoiceP:"يمكنك تغيير موافقتك أو سحبها من إعدادات ملفات الارتباط في أي وقت. لطلب الاطلاع على بيانات استشارتك أو الحصول على نسخة منها أو تصحيحها أو حذفها، تواصل مع المكتب عبر بريد الخصوصية أو الهاتف الموضحين في قسم «جهة التحكم والتواصل». نتحقق من هويتك ونرد خلال 30 يومًا.",
  privacyP:"نحرص على التعامل مع بياناتك ومعلوماتك بسرية ومهنية، وفق الأنظمة والالتزامات المهنية ذات الصلة.",
  closing:"يسعدنا أن نكون شريكك في فهم حقوقك واتخاذ خطواتك القانونية بثقة.",
  footLinks:"روابط مهمة",footContact:"معلومات التواصل",rowPhone:"رقم الهاتف",rowEmail:"البريد الإلكتروني",rowAddress:"العنوان",rowSocial:"حسابات التواصل الاجتماعي",
@@ -574,20 +572,22 @@ en:{
  formLede:"Please fill in the details below so we can understand your request and contact you.",
  fName:"Full name",fMobile:"Mobile number",fEmail:"Email",fService:"Type of consultation",fPick:"Choose the type of consultation",
  types:["General legal consultations","Litigation and legal representation","Corporate and business services","Notarization and real estate services","Other"],
- fSubject:"Consultation subject",fDetails:"Brief description of the subject",fFiles:"Attach documents (optional)",
- filePick:"Choose files",fileHint:"PDF, Word or images, up to 3 files, 5 MB each",fileRemove:"Remove",fileCount:"Attachments",
- fConsent:"I agree to the office storing my request and sharing these details through WhatsApp for this consultation.",
+ fSubject:"Consultation subject",fDetails:"Brief description of the subject",
+ fDetailsHint:"Do not include ID numbers, criminal or health details, or information about other people. We will ask for what is needed after we contact you.",
+
+ fConsent:"I consent to the office storing and processing my request details to respond to my consultation, as described in the",
  fSubmit:"Send consultation request",fSending:"Sending…",
- fNote:"WhatsApp opens so you can review and send your request. Your request is saved by the office for follow-up.",
+ fNote:"After your request is saved by the office, WhatsApp opens with a generic message that does not include your request details.",
  eName:"Enter your full name",eMobile:"Enter a valid Saudi mobile number, such as 05XXXXXXXX",eEmail:"Enter a valid email address, such as name@example.com",
  eService:"Choose the type of consultation",eSubject:"Enter the consultation subject",eDetails:"Enter a brief description",eConsent:"Consent is required to submit",
- eFileType:"Attach a PDF, Word file, or a JPG or PNG image",eFileSize:"Choose a file of 5 MB or less",eFileCount:"You can attach up to 3 files",eFileRead:"One attachment could not be read. Remove it and choose it again.",
- cookieSettings:"Cookie settings",cookieTitle:"Your privacy, your choice",cookieText:"We use cookies and browser storage to remember preferences and, with your permission, measure website visits.",cookieAccept:"Accept all",cookieReject:"Reject non-essential",cookieCustomize:"Customize",cookieEssential:"Essential preferences: your privacy choice and language are saved in this browser.",cookieAnalytics:"Allow visitor analytics",cookieDetails:"Optional: anonymous browser identifiers help us count visits. Analytics starts only with your consent. Withdraw it anytime through Cookie settings in the footer.",cookieSave:"Save preferences",
+
+
+ cookieSettings:"Cookie settings",cookieTitle:"Your privacy, your choice",cookieText:"We use cookies and browser storage to remember preferences and, with your permission, measure website visits.",cookieAccept:"Accept all",cookieReject:"Reject non-essential",cookieCustomize:"Customize",cookieEssential:"Essential preferences: your privacy choice and language are saved in this browser.",cookieAnalytics:"Allow visitor analytics",cookieDetails:"Optional: a random pseudonymous identifier in browser storage helps us count visits. It is kept separate from consultation requests and is not linked to your name. Analytics starts only with your consent. Withdraw it anytime through Cookie settings in the footer.",cookieSave:"Save preferences",
  privacyH:"Privacy policy",
- privacyDataH:"Consultation information",privacyDataP:"When you submit a consultation request, the details you enter, such as your name, phone number, email, subject, message and attachments, are stored and made available to office administrators to follow up.",
- privacyStorageH:"Cookies and browser storage",privacyStorageP:"Your language and privacy choice are stored in your browser. If you allow analytics, anonymous identifiers count visits and unique browsers. This measurement starts only after your consent.",
- privacyWhatsH:"WhatsApp communication",privacyWhatsP:"Continuing to WhatsApp opens an external service governed by its own privacy policy. A WhatsApp click is recorded as a contact request and does not confirm that a message was sent.",
- privacyChoiceH:"Your choices and contact",privacyChoiceP:"Change or withdraw consent anytime through Cookie settings. To request review, correction or deletion of your consultation information, contact the office at 0583077488.",
+ privacyDataH:"Consultation information",privacyDataP:"The office collects your name, Saudi mobile number, email, selected service, subject, description, language, request timestamps/status and internal follow-up notes to respond to your enquiry. Older requests may include previously uploaded attachments and filenames; the current form does not accept uploads. Private deletion-key hashes and timestamped consent records support privacy requests. Optional analytics stores a hashed pseudonymous browser identifier and visit timestamps, not linked to consultation requests. Do not submit national IDs or unnecessary sensitive information.",
+ privacyStorageH:"Cookies and browser storage",privacyStorageP:"Your language and privacy choice are stored in your browser. If you allow analytics, a random pseudonymous identifier counts visits and unique browsers. It is separate from the key used for consultation requests, so your visits are not linked to your name or request. This measurement starts only after your consent.",
+ privacyWhatsH:"WhatsApp communication",privacyWhatsP:"WhatsApp (Meta) receives a generic handoff message and connection metadata when you choose to open it. The site does not include your consultation fields or attachments in that URL. Anything you subsequently send in WhatsApp is processed by Meta and the office under their own retention arrangements. A handoff click is recorded, not proof that a message was sent.",
+ privacyChoiceH:"Your choices and contact",privacyChoiceP:"Change or withdraw consent anytime through Cookie settings. To request access to, a copy of, correction or deletion of your consultation information, contact the office using the privacy email or phone shown under “Controller and contact”. We verify your identity and respond within 30 days.",
  privacyP:"We handle your data and information confidentially and professionally, in line with the relevant regulations and professional obligations.",
  closing:"We look forward to being your partner in understanding your rights and taking your legal steps with confidence.",
  footLinks:"Important links",footContact:"Contact information",rowPhone:"Phone number",rowEmail:"Email",rowAddress:"Address",rowSocial:"Social media accounts",
@@ -628,8 +628,8 @@ function buildContact(){
 function waLink(service,details){
   if(!CONTACT.whatsRaw)return '#contact';
   var text=t.waText;
-  if(service)text+='\n\n'+t.fService+': '+service;
-  if(details)text+='\n\n'+details;
+  // Never put consultation fields or attachments in third-party URLs.
+  text=L==='ar'?'أرغب في التواصل مع المكتب.':'I would like to contact the office.';
   return 'https://api.whatsapp.com/send/?phone='+CONTACT.whatsRaw+'&text='+encodeURIComponent(text);
 }
 function refreshWhatsAppLinks(){
@@ -643,7 +643,9 @@ function applyContactConfig(config){
   CONTACT.addrAr=config.address_ar||CONTACT.addrAr;CONTACT.addrEn=config.address_en||CONTACT.addrEn;
   if(config.maps_url)CONTACT.mapsUrl=config.maps_url;
   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email||''))CONTACT.email=config.email;
-  refreshWhatsAppLinks();buildContact();
+  CONTACT.privacyEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.privacy_email||'')?config.privacy_email:'';
+  CONTACT.license=typeof config.license_number==='string'?config.license_number.slice(0,100):'';
+  refreshWhatsAppLinks();buildContact();renderPrivacyFacts();
 }
 window.addEventListener('message',function(event){
   if(event.source!==window.parent||!event.data||event.data.type!=='streamlit:render')return;
@@ -665,8 +667,9 @@ function render(){
   $('#lang').setAttribute('aria-label', L==='ar'?'Switch to English':'التبديل إلى العربية');
   refreshWhatsAppLinks();
   updateTitle();
-  buildExpertise(); buildTypes(); buildContact(); buildFiles();
+  buildExpertise(); buildTypes(); buildContact();
   clearErrors();
+  renderPrivacyFacts();
 }
 function updateTitle(){document.title=!$('#privacyPage').hidden?t.privacyH+' | Mohammed Al Sabaan':$('#consultation').hidden?t.title:t.consultTitle}
 /* ===== interactions ===== */
@@ -774,46 +777,7 @@ $('#service-options').addEventListener('keydown',function(e){
 });
 document.addEventListener('click',function(e){if(!e.target.closest('.service-picker'))closeServicePicker(false)});
 document.addEventListener('focusin',function(e){if(!e.target.closest('.service-picker'))closeServicePicker(false)});
-$('#form').addEventListener('reset',function(){setTimeout(function(){files=[];buildFiles();syncServicePicker()},0)});
-/* ===== attachments ===== */
-var files=[],MAX_FILES=3,MAX_FILE_BYTES=5*1024*1024;
-function fileSize(bytes){return bytes<1024*1024?Math.max(1,Math.round(bytes/1024))+' KB':(bytes/1024/1024).toFixed(1)+' MB'}
-function buildFiles(){
-  var list=$('#fileList');
-  list.hidden=!files.length;
-  list.innerHTML=files.map(function(f,i){
-    return '<li><span class="file-name" dir="auto">'+escapeText(f.name)+'</span><span class="file-size" dir="ltr">'+fileSize(f.size)+'</span>'+
-      '<button type="button" data-remove="'+i+'" aria-label="'+t.fileRemove+': '+escapeText(f.name)+'"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>';
-  }).join('');
-}
-$('#f-files').addEventListener('change',function(e){
-  var field=$('#form .field[data-f="files"]'),error='';
-  field.classList.remove('bad');$('[data-err]',field).textContent='';
-  Array.from(e.target.files).forEach(function(f){
-    if(files.some(function(x){return x.name===f.name&&x.size===f.size}))return;
-    if(!/\.(pdf|docx?|jpe?g|png)$/i.test(f.name))error=t.eFileType;
-    else if(!f.size||f.size>MAX_FILE_BYTES)error=t.eFileSize;
-    else if(files.length>=MAX_FILES)error=t.eFileCount;
-    else files.push(f);
-  });
-  e.target.value='';
-  buildFiles();
-  if(error)setErr('files',error);
-});
-$('#fileList').addEventListener('click',function(e){
-  var b=e.target.closest('[data-remove]'); if(!b) return;
-  files.splice(Number(b.dataset.remove),1);buildFiles();$('#f-files').focus();
-});
-function readFiles(){
-  return Promise.all(files.map(function(f){
-    return new Promise(function(resolve,reject){
-      var reader=new FileReader();
-      reader.onload=function(){resolve({name:f.name,data:String(reader.result).split(',')[1]})};
-      reader.onerror=reject;
-      reader.readAsDataURL(f);
-    });
-  }));
-}
+$('#form').addEventListener('reset',function(){setTimeout(syncServicePicker,0)});
 /* ===== form ===== */
 function clearErrors(){ $$('#form .field').forEach(function(f){ f.classList.remove('bad'); f.querySelectorAll('input,textarea,button').forEach(function(el){el.removeAttribute('aria-invalid')}); var e=$('[data-err]',f); if(e) e.textContent='' }) }
 function setErr(name,msg){
@@ -839,8 +803,8 @@ $('#form').addEventListener('submit',function(e){
   if(!ok){ if(first) $(first).focus(); return }
 
   if(!CONTACT.whatsRaw){msgEl.hidden=false;msgEl.textContent=L==='ar'?'التواصل غير متاح مؤقتًا.':'Contact is temporarily unavailable.';return}
-  var details=[t.fName+': '+name,t.fMobile+': '+mob,t.fEmail+': '+mail,t.fSubject+': '+subject,description,files.length?t.fileCount+': '+files.length:''].filter(Boolean).join('\n');
-  submitEnquiry({source:'form',service:svc,name:name,mobile:mob,email:mail,subject:subject,details:description,consent:true},waLink(svc,details),readFiles());
+  // Consultation data remains with the office; WhatsApp gets a generic handoff.
+  submitEnquiry({source:'form',service:svc,name:name,mobile:mob,email:mail,subject:subject,details:description,consent:true},waLink());
 });
 
 /* reduced motion: poster only */
@@ -851,20 +815,43 @@ if(reduceMotion){
 
 /* Bidirectional Streamlit events: one acknowledged event at a time. */
 var hostNonce=null,eventQueue=[],inflight=null,visitQueued=false,enquiryBusy=false;
+var dataOwnerToken='';
+function ownerToken(){
+  if(dataOwnerToken)return dataOwnerToken;
+  try{dataOwnerToken=localStorage.getItem('alsabaan-data-key')||''}catch(e){}
+  if(!/^[0-9a-f]{64}$/.test(dataOwnerToken)){
+    dataOwnerToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),function(n){return n.toString(16).padStart(2,'0')}).join('');
+    try{localStorage.setItem('alsabaan-data-key',dataOwnerToken)}catch(e){}
+  }
+  return dataOwnerToken;
+}
+/* Analytics uses its own random key so visits can never be joined to consultation requests. */
+var analyticsKey='';
+function analyticsToken(){
+  if(analyticsKey)return analyticsKey;
+  try{analyticsKey=localStorage.getItem('alsabaan-analytics-key')||''}catch(e){}
+  if(!/^[0-9a-f]{64}$/.test(analyticsKey)){
+    analyticsKey=Array.from(crypto.getRandomValues(new Uint8Array(32)),function(n){return n.toString(16).padStart(2,'0')}).join('');
+    try{localStorage.setItem('alsabaan-analytics-key',analyticsKey)}catch(e){}
+  }
+  return analyticsKey;
+}
 var analyticsConsent=null;
-try{analyticsConsent=localStorage.getItem('alsabaan-consent')}catch(e){}
+try{if(localStorage.getItem('alsabaan-consent-policy')==='2026-11-22.1')analyticsConsent=localStorage.getItem('alsabaan-consent')}catch(e){}
 if(analyticsConsent!=='accepted'&&analyticsConsent!=='essential')analyticsConsent=null;
 $('#cookieNotice').hidden=analyticsConsent!==null;
 function queueVisit(){
-  if(analyticsConsent!=='accepted'||!hostNonce||visitQueued)return;
+  if(!privacyPolicy.approved||analyticsConsent!=='accepted'||!hostNonce||visitQueued)return;
   visitQueued=true;
-  eventQueue.push({event:{kind:'visit',id:browserId(sessionStorage,'alsabaan-visit'),visitor:browserId(localStorage,'alsabaan-visitor')}});
+  eventQueue.push({event:{kind:'visit',owner_token:analyticsToken(),analytics_consent:true,policy_version:privacyPolicy.version,id:browserId(sessionStorage,'alsabaan-visit'),visitor:browserId(localStorage,'alsabaan-visitor')}});
   sendNext();
 }
 function setCookieConsent(choice){
   analyticsConsent=choice;
+  if(hostNonce&&privacyPolicy.approved){eventQueue.push({event:{kind:'consent',id:crypto.randomUUID(),owner_token:analyticsToken(),decision:choice==='accepted',policy_version:privacyPolicy.version}});sendNext()}
   try{
     localStorage.setItem('alsabaan-consent',choice);
+    localStorage.setItem('alsabaan-consent-policy',privacyPolicy.version);
     if(choice!=='accepted'){
       localStorage.removeItem('alsabaan-visitor');sessionStorage.removeItem('alsabaan-visit');
     }
@@ -891,6 +878,27 @@ $('#cookieCustomize').onclick=function(){
 };
 $('#cookieSave').onclick=function(){setCookieConsent($('#cookieAnalytics').checked?'accepted':'essential')};
 $('#cookiePrivacy').onclick=function(){$('#cookieNotice').hidden=true};
+function renderPrivacyFacts(){
+  var ar=L==='ar',soon=ar?'يُضاف قريبًا':'to be added',facts=[
+    [ar?'جهة التحكم والتواصل':'Controller and contact',ar?
+      'الاسم القانوني: محمد منصور السبعان للمحاماة والاستشارات القانونية والتوثيق. رقم الترخيص / السجل التجاري: '+(CONTACT.license||soon)+'. العنوان: '+(CONTACT.addrAr||soon)+'. بريد الخصوصية: '+(CONTACT.privacyEmail||soon)+'. هاتف: '+(CONTACT.phoneIntl||soon)+'.':
+      'Legal name: Mohammed Mansour Al Sabaan Law Firm, Legal Consultations and Notarization. Licence / commercial registration number: '+(CONTACT.license||soon)+'. Address: '+(CONTACT.addrEn||soon)+'. Privacy email: '+(CONTACT.privacyEmail||soon)+'. Phone: '+(CONTACT.phoneIntl||soon)+'.'],
+    [ar?'الأساس النظامي للمعالجة':'Legal basis for processing',ar?
+      'طلبات الاستشارة: موافقتك عند إرسال النموذج (المادة الخامسة من نظام حماية البيانات الشخصية)، ولغرض واحد هو الرد على طلبك ومتابعته. يمكنك سحب موافقتك في أي وقت، ولا يؤثر ذلك على ما تمت معالجته قبل السحب. الإحصاءات الاختيارية: موافقة مستقلة منفصلة يمكنك رفضها أو سحبها من إعدادات ملفات الارتباط. سجلات الأمان: لا تحتوي بيانات شخصية، وتُستخدم لحماية الموقع من الاختراق وإساءة الاستخدام.':
+      'Consultation requests: your consent when you submit the form (Article 5 of the Personal Data Protection Law), for one purpose: responding to and following up on your request. You can withdraw consent at any time; this does not affect processing carried out before withdrawal. Optional analytics: a separate, independent consent that you can refuse or withdraw in Cookie settings. Security logs: contain no personal data and are used to protect the site against intrusion and misuse.'],
+    [ar?'الحقول الإلزامية وأثر عدم تقديمها':'Required fields and what happens if you do not provide them',ar?
+      'جميع حقول نموذج الاستشارة إلزامية: الاسم، رقم الجوال، البريد الإلكتروني، نوع الاستشارة، الموضوع، الوصف، والموافقة؛ لأننا نحتاجها لفهم طلبك والتواصل معك. إذا لم ترغب في تقديمها فلن نتمكن من استقبال طلبك عبر الموقع، ويمكنك الاتصال بالمكتب مباشرة بدلًا من ذلك. الإحصاءات اختيارية، ورفضها لا يؤثر على استخدامك للموقع.':
+      'All consultation form fields are required: name, mobile number, email, consultation type, subject, description and consent, because we need them to understand your request and contact you. If you prefer not to provide them, we cannot receive your request through the website; you can call the office directly instead. Analytics is optional, and refusing it does not affect your use of the site.'],
+    [ar?'الاستضافة ومكان التخزين':'Hosting and storage location',privacyPolicy.provider+' — '+privacyPolicy.country+'. '+(ar?'تُحفظ قاعدة SQLite والمرفقات داخل تخزين الخادم؛ لا يوجد تخزين سعودي مؤكد لهذا النشر.':'SQLite and attachments are on the hosting server’s local disk. This deployment is not confirmed to use Saudi storage.')],
+    [ar?'مدة الاحتفاظ':'Retention', (privacyPolicy.approved?'':(ar?'مدد مقترحة غير مفعّلة بعد: ':'Proposed periods, not yet active: '))+(ar?'الطلبات والمرفقات: ':'Requests and attachments: ')+privacyPolicy.requestsDays+(ar?' يومًا من الإنشاء. الإحصاءات والموافقة عليها: ':' days from creation. Analytics and its consent: ')+privacyPolicy.analyticsDays+(ar?' يومًا. سجلات الأمان: ':' days. Security logs: ')+privacyPolicy.securityDays+(ar?' يومًا. سجل طلبات الخصوصية: ':' days. Privacy request log: ')+(privacyPolicy.dsrDays||730)+(ar?' يومًا من إغلاق الطلب. يُنفذ الحذف اليومي عند تشغيل مهمة الصيانة؛ خلال توقفها تتأخر الإزالة حتى تشغيلها.':' days after the request is closed. Daily maintenance performs expiry; if it is not running, removal waits for the next run.')],
+    [ar?'الخدمات الخارجية':'Outside services',ar?'Streamlit / Snowflake يستضيف البيانات وقد يجمع بيانات تشغيل واتصالات وإحصاءات منصة. Google Fonts يستقبل بيانات طلب الخط مثل عنوان IP ومعلومات المتصفح. روابط Google Maps وX وTikTok ترسل بيانات اتصال للموقع المختار عند فتحها. WhatsApp / Meta يستقبل البيانات التي تختار إرسالها. GitHub يستضيف كود المصدر فقط؛ لا تُرفع إليه سجلات العملاء ضمن هذا التطبيق. مواقع المعالجة وسياسات الاحتفاظ لهذه الخدمات تحتاج مراجعة تعاقدية؛ قد تكون خارج المملكة.':'Streamlit / Snowflake hosts the data and may process connection metadata, operational logs and platform analytics. Google Fonts receives font-request metadata including IP address and browser information. Google Maps, X and TikTok receive connection data when you open their links. WhatsApp / Meta processes what you choose to send. GitHub hosts source code only; this app does not upload customer records there. These providers’ processing locations and retention require contractual review and may be outside Saudi Arabia.'],
+    [ar?'الذكاء الاصطناعي':'AI processing',ar?'لا توجد خدمات OpenAI أو ChatGPT أو Anthropic أو Claude أو واجهات ذكاء اصطناعي متصلة. إرسال البيانات للذكاء الاصطناعي معطّل.':'No OpenAI, ChatGPT, Anthropic, Claude or other AI API is connected. AI data transfers are disabled.'],
+    [ar?'حقوقك':'Your rights',ar?'يمكنك طلب الاطلاع أو نسخة من بياناتك وتصحيحها وحذفها وسحب الموافقة عبر المكتب. سحب الموافقة لا يلغي المعالجة السابقة؛ قد يتطلب الاحتفاظ النظامي معالجة الطلب يدويًا. تقديم شكوى عبر منصة حوكمة البيانات الوطنية التابعة لسدايا.':'Contact the office to request access, a copy, correction, erasure or withdrawal of consent. Withdrawal does not undo prior processing; any legally required retention needs manual review. Complaints can be submitted through SDAIA’s National Data Governance Platform.'],
+    [ar?'حالة النشر':'Deployment status',privacyPolicy.approved?(ar?'تم تفعيل الإعدادات من مشغّل الموقع.':'The operator has enabled the configuration.'):(ar?'مسودة إعدادات: لم تُعتمد مدد الاحتفاظ والاستضافة بعد؛ جمع الطلبات والإحصاءات الجديدة معطّل.':'Configuration draft: retention and hosting disclosures have not been approved; new request and analytics collection is disabled.')]
+  ];
+  var root=$('#privacyFacts');root.textContent='';
+  facts.forEach(function(f){var h=document.createElement('h3'),p=document.createElement('p');h.textContent=f[0];p.textContent=f[1];root.appendChild(h);root.appendChild(p)});
+}
 function browserId(storage,key){
   try{var value=storage.getItem(key);if(value)return value;value=crypto.randomUUID();storage.setItem(key,value);return value}catch(e){return crypto.randomUUID()}
 }
@@ -901,6 +909,7 @@ function sendNext(){
 }
 function receiveHost(args){
   hostNonce=args.nonce||hostNonce;
+  if(args.privacy){privacyPolicy=args.privacy;renderPrivacyFacts()}
   if(inflight&&args.receipt&&args.receipt.id===inflight.event.id){
     var finished=inflight;inflight=null;if(finished.done)finished.done(args.receipt);
   }
@@ -917,20 +926,21 @@ function statusMessage(message,url){
 function setSubmitBusy(busy){
   var b=$('#formSubmit');b.disabled=busy;b.setAttribute('aria-busy',String(busy));b.textContent=busy?t.fSending:t.fSubmit;
 }
-function submitEnquiry(fields,url,attachments){
+function submitEnquiry(fields,url){
   if(enquiryBusy)return;
+  if(!privacyPolicy.approved){statusMessage(L==='ar'?'نموذج الطلب غير متاح مؤقتًا. يمكنك الاتصال بالمكتب أو التواصل عبر واتساب.':'The request form is temporarily unavailable. You can call the office or contact us on WhatsApp.',CONTACT.whatsRaw?waLink():null);return}
+  if(!window.confirm(L==='ar'?'سيُحفظ الطلب لدى المكتب، ثم يُفتح واتساب (Meta) برسالة عامة. راجع سياسة الخصوصية قبل المتابعة. هل توافق؟':'Your request will be saved by the office, then WhatsApp (Meta) opens with a generic message. Review the privacy policy before continuing. Do you agree?'))return;
   if(!hostNonce){statusMessage(L==='ar'?'يرجى الانتظار حتى اكتمال الاتصال ثم إعادة المحاولة.':'Please wait for the connection and try again.');return}
   enquiryBusy=true;
   var isForm=fields.source==='form';
   if(isForm)setSubmitBusy(true);
   var popup=window.open('about:blank','_blank');if(popup)popup.opener=null;
   statusMessage(L==='ar'?'جارٍ حفظ طلبك…':'Saving your request…');
-  Promise.resolve(attachments).then(function(list){
-    if(list&&list.length)fields.attachments=list;
-    eventQueue.push({event:{kind:'request',id:crypto.randomUUID(),language:L,...fields},done:function(receipt){
+  Promise.resolve().then(function(){
+    eventQueue.push({event:{kind:'request',id:crypto.randomUUID(),language:L,...fields,owner_token:ownerToken(),policy_version:privacyPolicy.version,consent:true},done:function(receipt){
       enquiryBusy=false;if(isForm)setSubmitBusy(false);
       if(!receipt.ok){if(popup)popup.close();statusMessage(L==='ar'?'تعذر حفظ الطلب. راجع التفاصيل وأعد المحاولة.':'Unable to save the request. Check your details and try again.');return}
-      if(isForm)$('#form').reset();
+      if(isForm)$('#form').reset()
       statusMessage(L==='ar'?'تم حفظ الطلب. تابع المحادثة في واتساب.':'Request saved. Continue the conversation in WhatsApp.',url);
       if(popup&&!popup.closed)popup.location.href=url;
     }});
@@ -938,12 +948,14 @@ function submitEnquiry(fields,url,attachments){
   }).catch(function(){
     enquiryBusy=false;if(isForm)setSubmitBusy(false);
     if(popup)popup.close();
-    statusMessage(t.eFileRead);
+    statusMessage(L==='ar'?'تعذر إرسال الطلب. يرجى المحاولة مرة أخرى.':'Unable to submit the request. Please try again.');
   });
 }
 document.addEventListener('click',function(e){
   var a=e.target.closest('a');if(!a||!a.href.startsWith('https://api.whatsapp.com/send/'))return;
   if(a.closest('#requestStatus'))return;
+  // Collection disabled: open WhatsApp normally and record nothing.
+  if(!privacyPolicy.approved)return;
   e.preventDefault();
   submitEnquiry({source:'whatsapp',service:''},a.href);
 });

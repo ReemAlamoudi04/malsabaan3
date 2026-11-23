@@ -13,7 +13,7 @@ import sqlite3
 import uuid
 from urllib.parse import urlparse
 
-DEFAULTS = {"whatsapp": "", "address_ar": "جدة، المملكة العربية السعودية", "address_en": "Jeddah, Saudi Arabia", "latitude": 25.0048611, "longitude": 46.6021667, "maps_url": "https://maps.app.goo.gl/cBHxwKfLqGYcoLCr8", "hours_ar": "الأحد – الخميس، ٩ صباحًا – ٥ مساءً", "hours_en": "Sunday–Thursday, 9am–5pm"}
+DEFAULTS = {"whatsapp": "", "address_ar": "جدة، المملكة العربية السعودية", "address_en": "Jeddah, Saudi Arabia", "latitude": 25.0048611, "longitude": 46.6021667, "maps_url": "https://maps.app.goo.gl/cBHxwKfLqGYcoLCr8", "hours_ar": "الأحد – الخميس، ٩ صباحًا – ٥ مساءً", "hours_en": "Sunday–Thursday, 9am–5pm", "privacy_email": "", "license_number": ""}
 
 MAX_ATTACHMENTS = 3
 MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
@@ -75,6 +75,10 @@ def validate_settings(data):
         result[field] = float(result[field])
         if not -bound <= result[field] <= bound:
             raise ValueError('Invalid map coordinates.')
+    result['privacy_email'] = text(result['privacy_email'], 254)
+    if result['privacy_email'] and not re.fullmatch(r'[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+', result['privacy_email']):
+        raise ValueError('Enter a valid privacy email.')
+    result['license_number'] = text(result['license_number'], 100)
     result['maps_url'] = text(result['maps_url'], 1000)
     parsed = urlparse(result['maps_url'])
     if parsed.scheme != 'https' or parsed.hostname not in ['maps.app.goo.gl', 'maps.google.com', 'www.google.com', 'google.com']:
@@ -91,6 +95,9 @@ class Store:
     def connection(self):
         conn = sqlite3.connect(self.path, timeout=15)
         conn.row_factory = sqlite3.Row
+        conn.execute('PRAGMA foreign_keys=ON')
+        conn.execute('PRAGMA secure_delete=ON')
+        conn.execute('PRAGMA journal_mode=DELETE')
         try:
             yield conn
             conn.commit()
@@ -108,6 +115,9 @@ class Store:
             for sql in [
                 'CREATE TABLE IF NOT EXISTS consultations (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN (\'open\',\'closed\')), source TEXT NOT NULL, language TEXT NOT NULL, service TEXT NOT NULL, name TEXT NOT NULL, mobile TEXT NOT NULL, email TEXT NOT NULL, details TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\')',
                 'CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, visitor_hash TEXT NOT NULL, created_at TEXT NOT NULL)',
+                'CREATE TABLE IF NOT EXISTS consents (id TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, request_id TEXT, purpose TEXT NOT NULL, decision INTEGER NOT NULL, policy_version TEXT NOT NULL, created_at TEXT NOT NULL)',
+                'CREATE TABLE IF NOT EXISTS security_events (id TEXT PRIMARY KEY, category TEXT NOT NULL, created_at TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1)',
+                'CREATE TABLE IF NOT EXISTS security_alerts (id TEXT PRIMARY KEY, category TEXT NOT NULL, created_at TEXT NOT NULL, delivered_at TEXT)',
                 'CREATE TABLE IF NOT EXISTS office_settings (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS admin_credentials (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, digest TEXT NOT NULL, version TEXT NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS login_attempts (id TEXT PRIMARY KEY, created_at TEXT NOT NULL)',
@@ -115,10 +125,123 @@ class Store:
                 'CREATE INDEX IF NOT EXISTS attachments_consultation ON attachments(consultation_id)',
                 'CREATE INDEX IF NOT EXISTS consultations_created ON consultations(created_at)',
                 'CREATE INDEX IF NOT EXISTS visits_created ON visits(created_at)',
+                "CREATE TABLE IF NOT EXISTS dsr_requests (id TEXT PRIMARY KEY, received_at TEXT NOT NULL, request_type TEXT NOT NULL CHECK(request_type IN ('access','copy','correction','deletion','withdrawal')), channel TEXT NOT NULL CHECK(channel IN ('email','phone','in_person','letter','whatsapp')), requester_ref TEXT NOT NULL, identity_verified INTEGER NOT NULL DEFAULT 0, due_at TEXT NOT NULL, extended INTEGER NOT NULL DEFAULT 0, extension_reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK(status IN ('open','completed','refused')), closed_at TEXT, notes TEXT NOT NULL DEFAULT '')",
             ]:
                 self.run(c, sql)
             if 'subject' not in [row['name'] for row in self.run(c, 'PRAGMA table_info(consultations)')]:
                 self.run(c, "ALTER TABLE consultations ADD COLUMN subject TEXT NOT NULL DEFAULT ''")
+
+            for table in ('consultations', 'visits'):
+                if 'owner_hash' not in [row['name'] for row in self.run(c, 'PRAGMA table_info('+table+')')]:
+                    self.run(c, 'ALTER TABLE '+table+" ADD COLUMN owner_hash TEXT NOT NULL DEFAULT ''")
+            # Analytics must never share a key with consultation requests.
+            self.run(c, "UPDATE visits SET owner_hash='' WHERE owner_hash<>'' AND owner_hash IN (SELECT owner_hash FROM consultations WHERE owner_hash<>'')")
+            self.run(c, "UPDATE consents SET owner_hash='' WHERE purpose='analytics' AND owner_hash<>'' AND owner_hash IN (SELECT owner_hash FROM consultations WHERE owner_hash<>'')")
+
+    @staticmethod
+    def owner_hash(token):
+        if not isinstance(token, str) or not re.fullmatch(r'[0-9a-f]{64}', token):
+            raise ValueError('A valid private deletion key is required.')
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def record_consent(self, token, purpose, decision, version, request_id=None, ident=None):
+        if purpose not in ('analytics', 'consultation') or type(decision) is not bool:
+            raise ValueError('Unsupported consent')
+        from privacy_config import POLICY_VERSION
+        if version != POLICY_VERSION:
+            raise ValueError('Please reload the current privacy notice.')
+        owner = self.owner_hash(token)
+        with self.connection() as c:
+            if purpose == 'analytics' and self.run(c, 'SELECT 1 FROM consultations WHERE owner_hash=?', (owner,)).fetchone():
+                raise ValueError('Analytics must use a separate key.')
+            self.run(c, 'INSERT INTO consents VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
+                     (valid_id(ident) if ident else str(uuid.uuid4()), owner, request_id, purpose, int(decision), version, now()))
+
+    def security_event(self, category, count=1):
+        allowed = {'admin_login','admin_access','auth_failure','admin_logout','password_changed',
+                   'request_view','attachment_download','data_deleted','retention_run','invalid_event'}
+        if category not in allowed or type(count) is not int or not 1 <= count <= 10000:
+            raise ValueError('Invalid security event')
+        cutoff = (datetime.now(timezone.utc)-timedelta(minutes=15)).isoformat()
+        with self.connection() as c:
+            self.run(c, 'INSERT INTO security_events VALUES(?,?,?,?)', (str(uuid.uuid4()), category, now(), count))
+            total = self.run(c, 'SELECT COALESCE(SUM(count),0) AS n FROM security_events WHERE category=? AND created_at>=?', (category, cutoff)).fetchone()['n']
+            # No location/device fingerprints collected; thresholds are global.
+            threshold = {'auth_failure':5, 'attachment_download':10, 'request_view':100, 'admin_login':5, 'invalid_event':20}.get(category)
+            alert_category = category if category in ('password_changed','admin_login') else (category+'_spike' if threshold and total>=threshold else None)
+            if alert_category and not self.run(c, 'SELECT 1 FROM security_alerts WHERE category=? AND created_at>=?', (alert_category,cutoff)).fetchone():
+                self.run(c, 'INSERT INTO security_alerts VALUES(?,?,?,NULL)', (str(uuid.uuid4()),alert_category,now()))
+
+    def pending_alerts(self):
+        with self.connection() as c:
+            return [dict(row) for row in self.run(c, 'SELECT * FROM security_alerts WHERE delivered_at IS NULL ORDER BY created_at LIMIT 20')]
+
+    def mark_alert_delivered(self, ident):
+        with self.connection() as c:
+            self.run(c,'UPDATE security_alerts SET delivered_at=? WHERE id=?',(now(), valid_id(ident)))
+
+    def security_summary(self):
+        with self.connection() as c:
+            return [dict(row) for row in self.run(c, 'SELECT category,created_at,count FROM security_events ORDER BY created_at DESC LIMIT 50')]
+
+    def delete_owned_data(self, token):
+        owner = self.owner_hash(token)
+        with self.connection() as c:
+            self.run(c,'BEGIN IMMEDIATE')
+            self.run(c,'DELETE FROM attachments WHERE consultation_id IN (SELECT id FROM consultations WHERE owner_hash=?)',(owner,))
+            self.run(c,'DELETE FROM consents WHERE owner_hash=?',(owner,))
+            removed = self.run(c,'DELETE FROM consultations WHERE owner_hash=?',(owner,)).rowcount
+            self.run(c,'DELETE FROM visits WHERE owner_hash=?',(owner,))
+            changed = c.total_changes
+        if changed:
+            self.compact()
+            self.security_event('data_deleted')
+        return removed
+
+    def delete_request(self, ident):
+        ident = valid_id(ident)
+        with self.connection() as c:
+            self.run(c,'BEGIN IMMEDIATE')
+            self.run(c,'DELETE FROM attachments WHERE consultation_id=?',(ident,))
+            self.run(c,'DELETE FROM consents WHERE request_id=?',(ident,))
+            self.run(c,'DELETE FROM consultations WHERE id=?',(ident,))
+        self.compact()
+        self.security_event('data_deleted')
+
+    def compact(self):
+        # No app-managed backup/cache of records exists. Cannot erase cloud snapshots,
+        # other browser memory, exports or WhatsApp copies with SQLite commands.
+        conn=sqlite3.connect(self.path,timeout=15,isolation_level=None)
+        try:
+            conn.execute('PRAGMA secure_delete=ON')
+            conn.execute('VACUUM')
+        finally:
+            conn.close()
+
+    def maintenance_due(self):
+        cutoff=(datetime.now(timezone.utc)-timedelta(hours=24)).isoformat()
+        with self.connection() as c:
+            return not self.run(c,"SELECT 1 FROM security_events WHERE category='retention_run' AND created_at>=?",(cutoff,)).fetchone()
+
+    def purge_expired(self, policy):
+        if not policy.approved:
+            return False
+        timestamp=datetime.now(timezone.utc)
+        cutoff=lambda days:(timestamp-timedelta(days=days)).isoformat()
+        with self.connection() as c:
+            self.run(c,'BEGIN IMMEDIATE')
+            self.run(c,'DELETE FROM attachments WHERE consultation_id IN (SELECT id FROM consultations WHERE created_at<?)',(cutoff(policy.requests_days),))
+            self.run(c,'DELETE FROM consents WHERE request_id IN (SELECT id FROM consultations WHERE created_at<?)',(cutoff(policy.requests_days),))
+            self.run(c,'DELETE FROM consultations WHERE created_at<?',(cutoff(policy.requests_days),))
+            self.run(c,'DELETE FROM visits WHERE created_at<?',(cutoff(policy.analytics_days),))
+            self.run(c,"DELETE FROM consents WHERE purpose='analytics' AND created_at<?",(cutoff(policy.analytics_days),))
+            self.run(c,'DELETE FROM security_events WHERE created_at<?',(cutoff(policy.security_days),))
+            self.run(c,'DELETE FROM security_alerts WHERE created_at<?',(cutoff(policy.security_days),))
+            self.run(c,'DELETE FROM login_attempts WHERE created_at<?',(cutoff(1),))
+            self.run(c,'DELETE FROM dsr_requests WHERE closed_at IS NOT NULL AND closed_at<?',(cutoff(policy.dsr_days),))
+        self.compact()
+        self.security_event('retention_run')
+        return True
 
     @staticmethod
     def _verify_admin(candidate, bootstrap, row):
@@ -167,14 +290,29 @@ class Store:
             self.run(c, 'INSERT INTO office_settings(id,payload) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload', (payload,))
 
     def visit(self, event, secret):
+        owner = self.owner_hash(event.get('owner_token'))
+        if event.get('analytics_consent') is not True:
+            raise ValueError('Analytics consent required')
+        from privacy_config import POLICY_VERSION
+        if event.get('policy_version') != POLICY_VERSION:
+            raise ValueError('Current analytics notice required')
         event_id = valid_id(event['id'])
         visitor = valid_id(event['visitor'])
         digest = hmac.new(secret.encode(), visitor.encode(), hashlib.sha256).hexdigest()
         with self.connection() as c:
-            self.run(c, 'INSERT INTO visits(id,visitor_hash,created_at) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING', (event_id, digest, now()))
+            if self.run(c, 'SELECT 1 FROM consultations WHERE owner_hash=?', (owner,)).fetchone():
+                raise ValueError('Analytics must use a separate key.')
+            self.run(c,'INSERT INTO consents VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',(event_id,owner,None,'analytics',1,POLICY_VERSION,now()))
+            self.run(c, 'INSERT INTO visits(id,visitor_hash,created_at,owner_hash) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING', (event_id, digest, now(), owner))
 
     def request(self, event):
+        owner = self.owner_hash(event.get('owner_token'))
+        from privacy_config import POLICY_VERSION
+        if event.get('policy_version') != POLICY_VERSION:
+            raise ValueError('Please accept the current privacy notice')
         ident = valid_id(event['id'])
+        if event.get('consent') is not True:
+            raise ValueError('Privacy notice acknowledgment required')
         source = event.get('source')
         if source not in ['form', 'whatsapp'] or event.get('language') not in ['ar', 'en']:
             raise ValueError('Invalid request type')
@@ -197,7 +335,11 @@ class Store:
                 raise ValueError('Invalid service or email.')
         timestamp = now()
         with self.connection() as c:
-            inserted = self.run(c, 'INSERT INTO consultations(id,created_at,updated_at,status,source,language,service,name,mobile,email,subject,details,notes) VALUES (?,?,?,\'open\',?,?,?,?,?,?,?,?,\'\') ON CONFLICT(id) DO NOTHING', (ident, timestamp, timestamp, source, event['language'], service, name, mobile, email, subject, details)).rowcount
+            if self.run(c, "SELECT 1 FROM visits WHERE owner_hash=? UNION SELECT 1 FROM consents WHERE purpose='analytics' AND owner_hash=?", (owner, owner)).fetchone():
+                raise ValueError('Consultation requests must use a separate key.')
+            inserted = self.run(c, 'INSERT INTO consultations(id,created_at,updated_at,status,source,language,service,name,mobile,email,subject,details,notes,owner_hash) VALUES (?,?,?,\'open\',?,?,?,?,?,?,?,?,\'\',?) ON CONFLICT(id) DO NOTHING', (ident, timestamp, timestamp, source, event['language'], service, name, mobile, email, subject, details, owner)).rowcount
+            if inserted:
+                self.run(c,'INSERT INTO consents VALUES(?,?,?,?,?,?,?)',(str(uuid.uuid4()),owner,ident,'consultation',1,POLICY_VERSION,timestamp))
             for filename, content in files if inserted else []:
                 self.run(c, 'INSERT INTO attachments(id,consultation_id,created_at,filename,content) VALUES (?,?,?,?,?)', (str(uuid.uuid4()), ident, timestamp, filename, content))
         return ident
@@ -206,9 +348,15 @@ class Store:
         with self.connection() as c:
             return [dict(row) for row in self.run(c, 'SELECT id,filename,content FROM attachments WHERE consultation_id=? ORDER BY created_at,filename', (valid_id(ident),)).fetchall()]
 
-    def requests(self):
+    def requests(self, limit=50, query='', status='All'):
+        if not 1 <= limit <= 50 or status not in ('All','Open','Closed'):
+            raise ValueError('Invalid query')
+        pattern='%'+query.lower()+'%'
         with self.connection() as c:
-            return [dict(row) for row in self.run(c, 'SELECT * FROM consultations ORDER BY created_at DESC').fetchall()]
+            return [dict(row) for row in self.run(c,
+                "SELECT * FROM consultations WHERE (?='All' OR status=?) AND (?='' OR lower(name||' '||mobile||' '||service||' '||subject) LIKE ?) ORDER BY created_at DESC LIMIT ?",
+                (status,status.lower(),query,pattern,limit)).fetchall()]
+
 
     def update_request(self, ident, status, notes):
         if status not in ['open', 'closed']:
@@ -231,9 +379,53 @@ class Store:
             return self.run(c, 'SELECT COUNT(*) AS n FROM login_attempts').fetchone()['n'] < 10
 
     def login_failed(self):
+        self.security_event('auth_failure')
         with self.connection() as c:
             self.run(c, 'INSERT INTO login_attempts(id,created_at) VALUES (?,?)', (str(uuid.uuid4()),now()))
 
     def login_succeeded(self):
+        self.security_event('admin_login')
         with self.connection() as c:
             self.run(c, 'DELETE FROM login_attempts')
+
+    # Data subject requests (PDPL Art. 4 and 21; Implementing Regulation Art. 3): 30 days, +30 with notice.
+    DSR_TYPES = ('access', 'copy', 'correction', 'deletion', 'withdrawal')
+    DSR_CHANNELS = ('email', 'phone', 'in_person', 'letter', 'whatsapp')
+
+    def add_dsr(self, request_type, channel, requester_ref, notes=''):
+        if request_type not in self.DSR_TYPES or channel not in self.DSR_CHANNELS:
+            raise ValueError('Invalid request type or channel')
+        received = datetime.now(timezone.utc)
+        ident = str(uuid.uuid4())
+        with self.connection() as c:
+            self.run(c, "INSERT INTO dsr_requests(id,received_at,request_type,channel,requester_ref,due_at,status,notes) VALUES (?,?,?,?,?,?,'open',?)",
+                     (ident, received.isoformat(), request_type, channel, text(requester_ref, 120, True),
+                      (received + timedelta(days=30)).isoformat(), text(notes, 2000)))
+        return ident
+
+    def dsr_requests(self, limit=100):
+        with self.connection() as c:
+            return [dict(row) for row in self.run(c, "SELECT * FROM dsr_requests ORDER BY status='open' DESC, due_at ASC LIMIT ?", (int(limit),))]
+
+    def update_dsr(self, ident, status, identity_verified, notes, extend_reason=''):
+        if status not in ('open', 'completed', 'refused') or type(identity_verified) is not bool:
+            raise ValueError('Invalid status')
+        ident = valid_id(ident)
+        notes = text(notes, 2000)
+        extend_reason = text(extend_reason, 500)
+        with self.connection() as c:
+            row = self.run(c, 'SELECT * FROM dsr_requests WHERE id=?', (ident,)).fetchone()
+            if not row:
+                raise ValueError('Request not found')
+            if status == 'completed' and not identity_verified:
+                raise ValueError('Verify the requester identity before completing the request.')
+            if status == 'refused' and not notes:
+                raise ValueError('Record the reason for refusal.')
+            due, extended = row['due_at'], row['extended']
+            if extend_reason and not extended:
+                # The requester must be told before the original deadline, with reasons.
+                due = (datetime.fromisoformat(row['received_at']) + timedelta(days=60)).isoformat()
+                extended = 1
+            closed = now() if status != 'open' else None
+            self.run(c, 'UPDATE dsr_requests SET status=?,identity_verified=?,notes=?,due_at=?,extended=?,extension_reason=CASE WHEN ?<>\'\' THEN ? ELSE extension_reason END,closed_at=? WHERE id=?',
+                     (status, int(identity_verified), notes, due, extended, extend_reason, extend_reason, closed, ident))

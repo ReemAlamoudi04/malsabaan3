@@ -6,7 +6,10 @@ import pandas as pd
 import streamlit as st
 
 
-def show_admin(store, password, default_phone):
+def show_admin(store, password, default_phone, get_secret=lambda key, default="": default):
+    from security_monitor import deliver_alerts
+    from privacy_config import PrivacyConfig
+    policy = PrivacyConfig.load(get_secret)
     logo = Path(__file__).resolve().parent / 'website/assets/logo.svg'
     logo_data = base64.b64encode(logo.read_bytes()).decode('ascii')
     language = st.query_params.get('admin_lang', 'ar')
@@ -117,15 +120,21 @@ def show_admin(store, password, default_phone):
                 st.error(tr('Too many unsuccessful attempts. Please wait 15 minutes.', 'محاولات غير ناجحة كثيرة. يرجى الانتظار 15 دقيقة.'))
             elif store.verify_admin_password(entered, password):
                 store.login_succeeded()
+                deliver_alerts(store, get_secret)
                 st.session_state.admin_authenticated = True
                 st.session_state.admin_credential_version = credential_version
                 st.session_state.admin_seen = time.time()
                 st.rerun()
             else:
                 store.login_failed()
+                deliver_alerts(store, get_secret)
                 st.error(tr('Incorrect password', 'كلمة المرور غير صحيحة'))
         return
     st.session_state.admin_seen = time.time()
+    if not st.session_state.get('security_admin_access_logged'):
+        store.security_event('admin_access')
+        st.session_state.security_admin_access_logged = True
+    alert_delivery_ready = deliver_alerts(store, get_secret)
     st.markdown(f'<section class="admin-heading"><h1>{tr("Admin panel", "لوحة الإدارة")}</h1><p>{tr("Consultations, visitor insights and office settings", "الاستشارات وإحصاءات الزيارة وإعدادات المكتب")}</p></section>', unsafe_allow_html=True)
     with st.container(key='admin_toolbar'):
         status_area, action_area = st.columns([3,2], vertical_alignment='center')
@@ -139,46 +148,77 @@ def show_admin(store, password, default_phone):
             if signout.button(tr('Sign out', 'تسجيل الخروج'), key='admin_signout', use_container_width=True):
                 st.session_state.pop('admin_authenticated', None)
                 st.session_state.pop('admin_seen', None)
+                st.session_state.pop('security_admin_access_logged', None)
+                store.security_event('admin_logout')
                 st.rerun()
     metrics = store.metrics()
     cols = st.columns(3)
     for col,label,key in zip(cols,[tr('Received requests', 'الطلبات المستلمة'),tr('Open', 'المفتوحة'),tr('Closed', 'المغلقة')],['total','open','closed']):
         col.metric(label,metrics[key])
-    requests_tab,analytics_tab,settings_tab = st.tabs([tr('Consultations', 'الاستشارات'),tr('Visitors', 'إحصاءات الزيارة'),tr('Office settings', 'إعدادات المكتب')])
+    requests_tab,dsr_tab,analytics_tab,settings_tab = st.tabs([tr('Consultations', 'الاستشارات'),tr('Data subject requests', 'طلبات أصحاب البيانات'),tr('Visitors', 'إحصاءات الزيارة'),tr('Office settings', 'إعدادات المكتب')])
     with requests_tab:
         st.caption(tr('Form submissions contain entered contact details. WhatsApp clicks record an enquiry handoff only; they do not confirm that a message was sent.', 'تحتوي طلبات الاستشارة على بيانات التواصل المُدخلة. تسجّل نقرات واتساب الانتقال للمحادثة فقط، ولا تؤكد إرسال رسالة.'))
-        rows = store.requests()
+        st.caption(tr('Showing up to 50 matching requests. Search includes older requests. Bulk CSV export is disabled.', 'تُعرض حتى 50 نتيجة مطابقة، ويشمل البحث الطلبات الأقدم. تصدير CSV الجماعي معطّل.'))
         filter_col, search_col = st.columns([1,3])
         status = filter_col.selectbox(tr('Status filter', 'الحالة'), ['All','Open','Closed'], format_func=lambda v: tr(v, {'All':'الكل','Open':'مفتوحة','Closed':'مغلقة'}[v]))
         query = search_col.text_input(tr('Search name, phone, service or subject', 'ابحث بالاسم أو الجوال أو الخدمة أو الموضوع'), max_chars=100).strip().lower()
-        shown = [r for r in rows if (status=='All' or r['status']==status.lower()) and (not query or query in ' '.join([r['name'],r['mobile'],r['service'],r['subject']]).lower())]
+        shown = store.requests(limit=50, query=query, status=status)
+        result_signature=tuple(row['id'] for row in shown)
+        if shown and st.session_state.get('security_last_result_signature') != result_signature:
+            store.security_event('request_view', count=len(shown))
+            st.session_state.security_last_result_signature=result_signature
         if not shown:
             st.info(tr('No matching requests yet', 'لا توجد طلبات مطابقة'))
         else:
             table = pd.DataFrame(shown)[['id','created_at','name','mobile','service','source','status']]
             table['created_at'] = pd.to_datetime(table['created_at'], utc=True).dt.tz_convert('Asia/Riyadh').dt.strftime('%Y-%m-%d %H:%M')
-            st.dataframe(table.rename(columns={'id':tr('ID','الرقم'),'created_at':tr('Received (Riyadh)','تاريخ الاستلام (الرياض)'),'name':tr('Name','الاسم'),'mobile':tr('Phone','الجوال'),'service':tr('Service','الخدمة'),'source':tr('Source','المصدر'),'status':tr('Status','الحالة')}),hide_index=True,use_container_width=True)
+            st.table(table.rename(columns={'id':tr('ID','الرقم'),'created_at':tr('Received (Riyadh)','تاريخ الاستلام (الرياض)'),'name':tr('Name','الاسم'),'mobile':tr('Phone','الجوال'),'service':tr('Service','الخدمة'),'source':tr('Source','المصدر'),'status':tr('Status','الحالة')}))
             lookup = {r['id']:r for r in shown}
             selected = st.selectbox(tr('Open a request', 'عرض الطلب'), list(lookup), format_func=lambda ident: f"{lookup[ident]['name'] or tr('WhatsApp enquiry','استفسار واتساب')} · {lookup[ident]['service'] or tr('General consultation','استشارة عامة')} · {ident[:8]}")
             row = lookup[selected]
+            if st.session_state.get('security_last_request') != selected:
+                store.security_event('request_view')
+                st.session_state.security_last_request = selected
             st.subheader(row['name'] or tr('WhatsApp enquiry', 'استفسار واتساب'))
             for label,key in [(tr('Service','الخدمة'),'service'),(tr('Subject','الموضوع'),'subject'),(tr('Phone','الجوال'),'mobile'),(tr('Email','البريد الإلكتروني'),'email'),(tr('Language','اللغة'),'language'),(tr('Source','المصدر'),'source')]:
                 st.text(f"{label}: {row[key] or tr('Not provided', 'غير متوفر')}")
             st.text(row['details'] or tr('No additional details provided.', 'لا توجد تفاصيل إضافية.'))
             for item in store.attachments(selected):
-                st.download_button(f"{tr('Download','تنزيل')}: {item['filename']}",item['content'],file_name=item['filename'],mime='application/octet-stream',key='attachment_'+item['id'])
+                if st.download_button(f"{tr('Download','تنزيل')}: {item['filename']}",item['content'],file_name=item['filename'],mime='application/octet-stream',key='attachment_'+item['id']):
+                    store.security_event('attachment_download')
+                    deliver_alerts(store, get_secret)
             with st.form('edit_'+selected):
                 new_status = st.radio(tr('Request status', 'حالة الطلب'),['open','closed'],index=0 if row['status']=='open' else 1,horizontal=True, format_func=lambda v: tr(v.title(), 'مفتوح' if v == 'open' else 'مغلق'))
                 notes = st.text_area(tr('Internal notes (admin only)', 'ملاحظات داخلية للإدارة فقط'),value=row['notes'],max_chars=5000)
                 if st.form_submit_button(tr('Save request', 'حفظ الطلب')):
                     store.update_request(selected,new_status,notes)
                     st.rerun()
+            with st.expander(tr('Permanently delete this request', 'حذف هذا الطلب نهائيًا')):
+                st.caption(tr('Verify the requester’s identity before deleting. Removes the request, notes, attachments and linked consent. External copies require separate follow-up.', 'تحقق من هوية مقدم الطلب قبل الحذف. يُحذف الطلب والملاحظات والمرفقات والموافقة المرتبطة به. النسخ الخارجية تتطلب متابعة منفصلة.'))
+                with st.form('delete_request_'+selected):
+                    delete_password=st.text_input(tr('Confirm admin password','تأكيد كلمة مرور الإدارة'),type='password')
+                    delete_confirmation=st.checkbox(tr('Identity verified; permanently delete this request','تم التحقق من الهوية؛ احذف هذا الطلب نهائيًا'))
+                    delete_submit=st.form_submit_button(tr('Delete permanently','الحذف نهائيًا'))
+                if delete_submit:
+                    if not store.login_allowed():
+                        st.error(tr('Too many attempts. Wait 15 minutes.','محاولات كثيرة. انتظر 15 دقيقة.'))
+                    elif not delete_confirmation:
+                        st.error(tr('Confirm deletion first.','يرجى تأكيد الحذف.'))
+                    elif not store.verify_admin_password(delete_password,password):
+                        store.login_failed()
+                        st.error(tr('Incorrect password.','كلمة المرور غير صحيحة.'))
+                    else:
+                        store.delete_request(selected)
+                        st.session_state.pop('security_last_request',None)
+                        st.rerun()
+    with dsr_tab:
+        show_dsr(store, tr)
     with analytics_tab:
         cols=st.columns(3)
         cols[0].metric(tr('Unique browsers', 'متصفحات فريدة'),metrics['visitors'])
         cols[1].metric(tr('Visits', 'الزيارات'),metrics['visits'])
         cols[2].metric(tr('Visits today (Riyadh)', 'زيارات اليوم (الرياض)'),metrics['today'])
-        st.caption(tr('Only visitors who allow analytics are counted. Anonymous browser IDs; no IP addresses or browsing history are collected. A new tab counts as a visit. Clearing browser storage, private mode or another device can count the same person again. These are approximate visitor counts. Admin views are excluded.', 'تُحتسب زيارات الموافقين على الإحصاءات فقط، بمعرّفات متصفح مجهولة دون عناوين IP أو سجل تصفح. تُحتسب كل علامة تبويب جديدة زيارة، وقد يتكرر احتساب الشخص بعد مسح التخزين أو استخدام جهاز آخر. الأعداد تقريبية وتستثني زيارات الإدارة.'))
+        st.caption(tr('Only visitors who allow analytics are counted. Pseudonymous browser IDs kept separate from consultation requests; no IP addresses or browsing history are collected. A new tab counts as a visit. Clearing browser storage, private mode or another device can count the same person again. These are approximate visitor counts. Admin views are excluded.', 'تُحتسب زيارات الموافقين على الإحصاءات فقط، بمعرّفات متصفح مستعارة منفصلة عن طلبات الاستشارة، دون عناوين IP أو سجل تصفح. تُحتسب كل علامة تبويب جديدة زيارة، وقد يتكرر احتساب الشخص بعد مسح التخزين أو استخدام جهاز آخر. الأعداد تقريبية وتستثني زيارات الإدارة.'))
         if metrics['daily']:
             chart = pd.DataFrame(metrics['daily']).sort_values('day').set_index('day')
             st.bar_chart(chart,y='visits',color='#b68c66')
@@ -186,6 +226,8 @@ def show_admin(store, password, default_phone):
             st.info(tr('Visitor statistics will appear after the website is opened.', 'ستظهر الإحصاءات بعد زيارة الموقع والموافقة على الإحصاءات.'))
     with settings_tab:
         settings=store.settings(default_phone)
+        if not settings.get('privacy_email') or not settings.get('license_number'):
+            st.warning(tr('Add the privacy email, licence number and full address. The privacy policy shows “to be added” until you do.', 'أضف بريد الخصوصية ورقم الترخيص والعنوان الكامل؛ تظهر سياسة الخصوصية «يُضاف قريبًا» حتى تضيفها.'))
         st.caption(tr('Saved changes apply to new website loads. Refresh an already-open website to see the latest settings.', 'تُطبق التغييرات المحفوظة عند إعادة تحميل الموقع.'))
         with st.form('office_settings'):
             phone = st.text_input(tr('WhatsApp and contact number', 'رقم واتساب والتواصل'),value=settings['whatsapp'],max_chars=25,help=tr('Include country code, e.g. 966…', 'أدخل رمز الدولة مثل 966…'))
@@ -197,12 +239,14 @@ def show_admin(store, password, default_phone):
             lat=ar.number_input(tr('Latitude', 'خط العرض'),min_value=-90.0,max_value=90.0,value=float(settings['latitude']),format='%.7f')
             lng=en.number_input(tr('Longitude', 'خط الطول'),min_value=-180.0,max_value=180.0,value=float(settings['longitude']),format='%.7f')
             maps=st.text_input(tr('Google Maps directions link', 'رابط الاتجاهات في خرائط Google'),value=settings['maps_url'],max_chars=1000)
+            privacy_email=ar.text_input(tr('Privacy email (shown in the privacy policy)', 'بريد الخصوصية (يظهر في سياسة الخصوصية)'),value=settings.get('privacy_email',''),max_chars=254)
+            license_number=en.text_input(tr('Licence / commercial registration number', 'رقم الترخيص / السجل التجاري'),value=settings.get('license_number',''),max_chars=100)
             if st.form_submit_button(tr('Save office settings', 'حفظ إعدادات المكتب')):
                 try:
-                    store.save_settings(dict(whatsapp=phone,address_ar=address_ar,address_en=address_en,hours_ar=hours_ar,hours_en=hours_en,latitude=lat,longitude=lng,maps_url=maps))
+                    store.save_settings(dict(whatsapp=phone,address_ar=address_ar,address_en=address_en,hours_ar=hours_ar,hours_en=hours_en,latitude=lat,longitude=lng,maps_url=maps,privacy_email=privacy_email.strip(),license_number=license_number.strip()))
                     st.success(tr('Office settings saved', 'تم حفظ إعدادات المكتب'))
                 except (ValueError,TypeError):
-                    st.error(tr('Check the phone number, coordinates, text fields and HTTPS Google Maps link.', 'تحقق من رقم التواصل والإحداثيات والنصوص ورابط خرائط Google الآمن.'))
+                    st.error(tr('Check the phone number, privacy email, coordinates, text fields and HTTPS Google Maps link.', 'تحقق من رقم التواصل وبريد الخصوصية والإحداثيات والنصوص ورابط خرائط Google الآمن.'))
 
         st.subheader(tr('Change admin password', 'تغيير كلمة مرور الإدارة'))
         st.caption(tr('Use at least 12 characters. Changing your password signs out all admin sessions. This password is saved in demo storage; if storage resets, ADMIN_PASSWORD in Streamlit Secrets becomes active again.', 'استخدم 12 حرفًا على الأقل. يؤدي تغيير كلمة المرور إلى تسجيل خروج جلسات الإدارة. تُحفظ كلمة المرور في التخزين التجريبي؛ إذا مُسح التخزين، تعود كلمة ADMIN_PASSWORD الموجودة في Streamlit Secrets للعمل.'))
@@ -223,6 +267,8 @@ def show_admin(store, password, default_phone):
                 st.error(tr('Incorrect current password.', 'كلمة المرور الحالية غير صحيحة.'))
             else:
                 store.change_admin_password(current, replacement, password)
+                store.security_event('password_changed')
+                deliver_alerts(store, get_secret)
                 store.login_succeeded()
                 st.session_state.pop('admin_authenticated', None)
                 st.session_state['admin_password_changed'] = True
@@ -231,3 +277,73 @@ def show_admin(store, password, default_phone):
         with st.expander(tr('Storage information', 'معلومات التخزين')):
             st.write(tr('Stored here: consultation requests, uploaded attachments, internal notes, anonymous visit counts, office settings and the hashed password verifier.', 'المحفوظ هنا: طلبات الاستشارة والمرفقات والملاحظات الداخلية وإحصاءات الزيارة المجهولة وإعدادات المكتب وبصمة كلمة المرور المشفّرة.'))
             st.warning(tr('Demo storage may reset after a restart or redeployment. Use test data only.', 'قد تُحذف البيانات التجريبية عند إعادة التشغيل أو النشر. استخدم بيانات اختبار فقط.'))
+
+        st.subheader(tr('Security monitoring', 'مراقبة الأمان'))
+        if not alert_delivery_ready:
+            st.warning(tr('Email alerts are not configured or delivery failed. Configure SECURITY_ALERT_TO and SMTP settings; pending alerts remain below.', 'تنبيهات البريد غير مهيأة أو تعذر إرسالها. اضبط SECURITY_ALERT_TO وإعدادات SMTP؛ تبقى التنبيهات المعلقة أدناه.'))
+        if not policy.approved:
+            st.warning(tr('Privacy configuration is unapproved. New public data collection is disabled. Approve retention and hosting disclosures in deployment settings.', 'إعدادات الخصوصية غير معتمدة. جمع البيانات العامة الجديدة معطّل إلى حين اعتماد مدد الاحتفاظ والإفصاح عن الاستضافة.'))
+        st.write(tr('Pending security alerts', 'تنبيهات الأمان المعلقة'))
+        st.table(store.pending_alerts())
+        st.write(tr('Recent security events (no submitted content)', 'أحداث الأمان الأخيرة (دون محتوى الطلبات)'))
+        st.table(store.security_summary())
+
+
+def show_dsr(store, tr):
+    """Log of privacy requests from individuals: 30-day deadline, identity check, every request recorded."""
+    from datetime import datetime, timezone
+    types = {'access': tr('Access to data', 'الاطلاع على البيانات'), 'copy': tr('Copy of data', 'نسخة من البيانات'),
+             'correction': tr('Correction', 'تصحيح'), 'deletion': tr('Deletion', 'حذف'), 'withdrawal': tr('Withdraw consent', 'سحب الموافقة')}
+    channels = {'email': tr('Email', 'بريد إلكتروني'), 'phone': tr('Phone', 'هاتف'), 'in_person': tr('In person', 'حضوريًا'),
+                'letter': tr('Letter', 'خطاب'), 'whatsapp': 'WhatsApp'}
+    statuses = {'open': tr('Open', 'مفتوح'), 'completed': tr('Completed', 'مكتمل'), 'refused': tr('Refused (with reason)', 'مرفوض (مع السبب)')}
+    st.caption(tr('Record every privacy request, including phone and in-person ones. Respond within 30 days. You may extend once by 30 more days only if you tell the requester the reason before the first deadline. Verify identity before sharing or deleting anything. See DSR_PROCEDURE.md.',
+                  'سجّل كل طلب خصوصية، بما فيها الطلبات الهاتفية والحضورية. الرد خلال 30 يومًا، ويجوز التمديد مرة واحدة 30 يومًا إضافية بشرط إبلاغ مقدم الطلب بالسبب قبل انتهاء المهلة الأولى. تحقق من الهوية قبل مشاركة أي بيانات أو حذفها. راجع DSR_PROCEDURE.md.'))
+    with st.form('dsr_new', clear_on_submit=True):
+        a, b = st.columns(2)
+        kind = a.selectbox(tr('Request type', 'نوع الطلب'), list(types), format_func=types.get)
+        channel = b.selectbox(tr('Received via', 'وسيلة الاستلام'), list(channels), format_func=channels.get)
+        ref = st.text_input(tr('Requester reference (name or consultation ID only)', 'مرجع مقدم الطلب (الاسم أو رقم الاستشارة فقط)'), max_chars=120)
+        notes = st.text_area(tr('Notes (no ID numbers or case details)', 'ملاحظات (دون أرقام هوية أو تفاصيل القضية)'), max_chars=2000)
+        if st.form_submit_button(tr('Log request', 'تسجيل الطلب')):
+            try:
+                store.add_dsr(kind, channel, ref, notes)
+                st.success(tr('Request logged. Deadline: 30 days from today.', 'تم تسجيل الطلب. المهلة: 30 يومًا من اليوم.'))
+            except ValueError:
+                st.error(tr('Enter the requester reference.', 'أدخل مرجع مقدم الطلب.'))
+    rows = store.dsr_requests()
+    if not rows:
+        st.info(tr('No privacy requests logged yet.', 'لا توجد طلبات خصوصية مسجلة.'))
+        return
+    now = datetime.now(timezone.utc)
+    def days_left(r):
+        return (datetime.fromisoformat(r['due_at']) - now).days
+    overdue = [r for r in rows if r['status'] == 'open' and days_left(r) < 0]
+    if overdue:
+        st.error(tr(f'{len(overdue)} open request(s) are past the deadline.', f'{len(overdue)} طلب مفتوح تجاوز المهلة.'))
+    table = pd.DataFrame([{
+        tr('Received', 'تاريخ الاستلام'): pd.to_datetime(r['received_at']).tz_convert('Asia/Riyadh').strftime('%Y-%m-%d'),
+        tr('Type', 'النوع'): types[r['request_type']], tr('Requester', 'مقدم الطلب'): r['requester_ref'],
+        tr('Identity verified', 'تم التحقق من الهوية'): tr('Yes', 'نعم') if r['identity_verified'] else tr('No', 'لا'),
+        tr('Due', 'المهلة'): pd.to_datetime(r['due_at']).tz_convert('Asia/Riyadh').strftime('%Y-%m-%d') + (tr(' (extended)', ' (ممدّدة)') if r['extended'] else ''),
+        tr('Days left', 'الأيام المتبقية'): days_left(r) if r['status'] == 'open' else '—',
+        tr('Status', 'الحالة'): statuses[r['status']]} for r in rows])
+    st.table(table)
+    lookup = {r['id']: r for r in rows}
+    selected = st.selectbox(tr('Update a request', 'تحديث طلب'), list(lookup), format_func=lambda i: f"{types[lookup[i]['request_type']]} · {lookup[i]['requester_ref']} · {i[:8]}")
+    row = lookup[selected]
+    with st.form('dsr_edit_' + selected):
+        verified = st.checkbox(tr('Identity verified', 'تم التحقق من الهوية'), value=bool(row['identity_verified']))
+        status = st.radio(tr('Status', 'الحالة'), list(statuses), index=list(statuses).index(row['status']), format_func=statuses.get, horizontal=True)
+        extend = '' if row['extended'] else st.text_input(tr('Extend by 30 days: reason sent to the requester', 'تمديد 30 يومًا: السبب المُبلَّغ لمقدم الطلب'), max_chars=500)
+        notes = st.text_area(tr('Notes / outcome (required if refused)', 'ملاحظات / النتيجة (إلزامية عند الرفض)'), value=row['notes'], max_chars=2000)
+        if st.form_submit_button(tr('Save', 'حفظ')):
+            try:
+                store.update_dsr(selected, status, verified, notes, extend)
+                st.rerun()
+            except ValueError as error:
+                st.error(tr(str(error), {'Verify the requester identity before completing the request.': 'تحقق من هوية مقدم الطلب قبل إكمال الطلب.',
+                                        'Record the reason for refusal.': 'سجّل سبب الرفض.'}.get(str(error), 'تعذر الحفظ.')))
+    if row['request_type'] in ('deletion', 'withdrawal'):
+        st.caption(tr('To delete, open the Consultations tab, find the request and use “Permanently delete”. Also delete any WhatsApp chats, emails or downloaded files.',
+                      'للحذف: افتح تبويب الاستشارات، وابحث عن الطلب، واستخدم «حذف هذا الطلب نهائيًا». واحذف أيضًا محادثات واتساب والرسائل والملفات المنزّلة.'))

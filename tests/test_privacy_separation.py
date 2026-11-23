@@ -1,0 +1,90 @@
+"""Analytics/consultation key separation, office privacy fields and the data subject request log."""
+from dataclasses import replace
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import uuid
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from storage import Store, validate_settings, DEFAULTS
+from privacy_config import PrivacyConfig, POLICY_VERSION
+from test_privacy import event, TOKEN_A, TOKEN_C
+
+
+def visit(token):
+    return dict(id=str(uuid.uuid4()),visitor=str(uuid.uuid4()),owner_token=token,analytics_consent=True,policy_version=POLICY_VERSION)
+
+
+class SeparationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.store=Store(str(Path(self.tmp.name)/'db.sqlite3'))
+
+    def test_analytics_cannot_reuse_a_consultation_key(self):
+        item=event();item['attachments']=[];self.store.request(item)
+        with self.assertRaises(ValueError):self.store.visit(visit(TOKEN_A),'salt')
+        with self.assertRaises(ValueError):self.store.record_consent(TOKEN_A,'analytics',True,POLICY_VERSION)
+        self.store.visit(visit(TOKEN_C),'salt')
+
+    def test_consultation_cannot_reuse_an_analytics_key(self):
+        self.store.visit(visit(TOKEN_C),'salt')
+        item=event(TOKEN_C);item['attachments']=[]
+        with self.assertRaises(ValueError):self.store.request(item)
+
+    def test_existing_linked_rows_are_unlinked_on_startup(self):
+        item=event();item['attachments']=[];self.store.request(item)
+        owner=self.store.owner_hash(TOKEN_A)
+        with self.store.connection() as c:
+            c.execute("INSERT INTO visits(id,visitor_hash,created_at,owner_hash) VALUES (?,?,?,?)",(str(uuid.uuid4()),'h','2026-01-01T00:00:00+00:00',owner))
+        Store(self.store.path)
+        with self.store.connection() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM visits WHERE owner_hash=?',(owner,)).fetchone()[0],0)
+
+    def test_privacy_email_and_licence_validation(self):
+        base=dict(DEFAULTS,whatsapp='966583077488')
+        ok=validate_settings(dict(base,privacy_email='privacy@example.com',license_number='12345'))
+        self.assertEqual(ok['privacy_email'],'privacy@example.com')
+        self.assertEqual(validate_settings(base)['privacy_email'],'')
+        with self.assertRaises(ValueError):validate_settings(dict(base,privacy_email='not-an-email'))
+        with self.assertRaises(ValueError):validate_settings(dict(base,license_number='x'*101))
+
+
+class DSRTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.store=Store(str(Path(self.tmp.name)/'db.sqlite3'))
+
+    def test_deadline_is_30_days_and_extension_60(self):
+        ident=self.store.add_dsr('access','phone','Test person')
+        row=self.store.dsr_requests()[0]
+        received,due=datetime.fromisoformat(row['received_at']),datetime.fromisoformat(row['due_at'])
+        self.assertEqual((due-received).days,30)
+        self.store.update_dsr(ident,'open',False,'','Several requests received')
+        row=self.store.dsr_requests()[0]
+        self.assertEqual((datetime.fromisoformat(row['due_at'])-received).days,60)
+        self.assertEqual(row['extended'],1)
+        self.store.update_dsr(ident,'open',False,'','Another reason')  # only one extension
+        self.assertEqual((datetime.fromisoformat(self.store.dsr_requests()[0]['due_at'])-received).days,60)
+
+    def test_completion_requires_identity_and_refusal_requires_reason(self):
+        ident=self.store.add_dsr('deletion','email','Test person')
+        with self.assertRaises(ValueError):self.store.update_dsr(ident,'completed',False,'done')
+        with self.assertRaises(ValueError):self.store.update_dsr(ident,'refused',True,'')
+        self.store.update_dsr(ident,'completed',True,'Deleted request and WhatsApp chat')
+        row=self.store.dsr_requests()[0]
+        self.assertEqual(row['status'],'completed');self.assertIsNotNone(row['closed_at'])
+
+    def test_invalid_input_rejected(self):
+        for args in [('other','phone','x'),('access','fax','x'),('access','phone','')]:
+            with self.assertRaises(ValueError):self.store.add_dsr(*args)
+
+    def test_closed_requests_expire_after_retention(self):
+        old=self.store.add_dsr('copy','letter','Old person');self.store.update_dsr(old,'completed',True,'sent')
+        recent=self.store.add_dsr('copy','letter','Recent person')
+        with self.store.connection() as c:
+            c.execute('UPDATE dsr_requests SET closed_at=? WHERE id=?',((datetime.now(timezone.utc)-timedelta(days=800)).isoformat(),old))
+        self.store.purge_expired(replace(PrivacyConfig(),approved=True))
+        self.assertEqual([r['id'] for r in self.store.dsr_requests()],[recent])
+
+if __name__=='__main__':unittest.main()
