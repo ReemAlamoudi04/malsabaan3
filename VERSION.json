@@ -18,7 +18,7 @@
     "admin_dashboard.css": "0cc8c41ec445a5838c5f0a2e4f98c9b400e072965015458fee67353d014d755f",
     "admin_login.css": "cba23b55d16934e9d0428e00324b6c1b042bd689ca6ec12bbecc360963765a12",
     "ai_privacy.py": "e41e17b459204e13d43c5ae07844376b2ac074cee589ea5624acf3652cf31704",
-    "app.py": "f8561d7c8ceb9a4be7dc3d3981c70da446f180c1f1d1dc3558ae2362d2f08aa6",
+    "app.py": "8b432b59062138a5b1f494de35ba8411c9471553644f5607d98cc38337da980e",
     "client_encryption.py": "fec23b9f78a096f8abf1acee390085de2a6565c7447aa0a3f1352c3220a58563",
     "field_encryption.py": "2a673b7899b3de85470bdd1ad46ada37a7ae110a9a784c7c11a3bbee49b5bb9b",
     "generate-office-key.html": "6ea92d509464e04142ca8fb84e2cd89b72dd79d8cebf3bcb9cdef36175ecc0fa",
