@@ -1,6 +1,6 @@
 # نشر نسخة السبعان ٣ المعتمدة
 
-المصدر المعتمد هو فرع `approved/malsabaan3` في مستودع `ReemAlamoudi04/malsabaan3`. استخدم ملفات هذه النسخة معًا بما فيها مجلد `.streamlit` وملفات `website/secure`. نقطة التشغيل هي `app.py`.
+المصدر المعتمد هو فرع `approved/malsabaan3` في مستودع `ReemAlamoudi04/malsabaan3`. استخدم ملفات هذه النسخة معًا بما فيها ملفا التنسيق `admin_login.css` و`admin_dashboard.css` ومجلد `.streamlit` وملفات `website/secure`. نقطة التشغيل هي `app.py`.
 
 ## تجهيز الخادم
 

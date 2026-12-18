@@ -2,32 +2,69 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui;color:#183756;background:white}
-main{border:1px solid #c7d0d8;padding:18px}label{display:block;margin:8px 0}
-input,textarea,select,button{font:inherit;color:inherit;border:1px solid #a8b8c5;padding:8px;max-width:100%}
-input,textarea,select{display:block;width:100%;background:white}
-button{background:#183756;color:white;cursor:pointer;padding:8px 18px}
-button:disabled{opacity:.55}button.secondary{color:#183756;background:white}
-p{margin:6px 0}dl{display:grid;grid-template-columns: minmax(70px,22%) 1fr;gap:8px}
-dt{color:#526577}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
-#message{color:#854623}#identifier{overflow-wrap:anywhere;font-size:14px}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#183756}
+main{border:1px solid #dfe5ea;border-radius:12px;padding:24px;background:white}
+label{display:block;min-width:0;font-weight:500;font-size:14px}
+label span{display:block;margin-bottom:7px}
+input,textarea,select,button{font:inherit;color:inherit;min-height:44px;border:1px solid #bdccd7;padding:9px 12px;max-width:100%;border-radius:8px}
+input,textarea,select{display:block;width:100%;background:white;font-size:16px;font-weight:400}
+input[type=file]{padding:5px;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+input::file-selector-button{background:#eaf0f5;border:0;color:#183756;border-radius:5px;font:inherit;padding:6px 12px;margin-inline-end:10px;cursor:pointer}
+button{background:#183756;color:white;cursor:pointer;padding:9px 18px;border-color:#183756;font-weight:500}
+button:disabled{opacity:.55;cursor:default}
+button.secondary{color:#183756;background:white;border-color:#bdccd7}
+button:hover{background:#10263d}button.secondary:hover{background:#f2f5f8}
+:focus-visible{outline:2px solid #9a7049;outline-offset:2px}
+#remove{color:#922f34;border-color:transparent}
+p{margin:0}
+#hint{display:flex;align-items:center;gap:12px;margin:0 0 20px;color:#425a70}
+#hint svg{width:22px;flex:none;color:#916840}
+.unlock-fields,.filters,.actions{display:flex;gap:16px;align-items:end;flex-wrap:wrap}
+.unlock-fields label,.filters label{flex:1 1 220px}
+.filters label:nth-child(2){flex:0 1 145px}
+.filters{margin-bottom:16px}
+#identifier{overflow-wrap:anywhere;color:#53687a;font-size:13px;text-align:start;unicode-bidi:plaintext;font-variant-numeric:tabular-nums}
+#record{margin-top:20px}
+dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px;padding:20px;margin:16px 0;background:#f5f8fa;border-radius:9px}
+dt{color:#53687a;font-size:13px;margin-bottom:4px}
+dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:16px}
+dl div:nth-last-child(-n+2){grid-column:1/-1}
+.actions{margin-top:16px;align-items:center}
+.actions label{flex:1}
+.actions select{max-width:210px}
+#message:not(:empty),#noResults:not([hidden]){padding:12px 16px;margin-top:14px;background:#f4f6f9;border-radius:8px}
+#message[role=alert]{color:#922f34;background:#fff2f2}
+@media(max-width:640px){
+ main{padding:16px}
+ .unlock-fields,.filters,.actions{display:grid;grid-template-columns:1fr;gap:14px}
+ .filters{grid-template-columns:1fr auto}
+ .filters label:first-child{grid-column:1/-1}
+ .actions select{max-width:none}
+ dl{grid-template-columns:1fr;gap:14px;padding:14px}
+ button,input,select{font-size:16px}
+}
 </style></head><body>
 <main>
 <section id="locked">
-<p id="hint"></p>
+<p id="hint"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><span id="hintText"></span></p>
+<div class="unlock-fields">
 <label><span id="fileLabel"></span><input id="file" type="file" accept=".json"></label>
 <label><span id="passLabel"></span><input id="pass" type="password" autocomplete="off"></label>
-<button id="unlock"></button>
+<button id="unlock"></button></div>
 </section>
 <section id="unlocked" hidden>
-<button id="lock" class="secondary"></button>
+<div class="filters">
 <label><span id="searchLabel"></span><input id="search" type="search" autocomplete="off" spellcheck="false"></label>
-<label><span id="selectLabel"></span><select id="pick"></select></label>
+<label><span id="filterLabel"></span><select id="statusFilter"><option value="all"></option><option value="open"></option><option value="closed"></option></select></label>
+<button id="lock" class="secondary"></button></div>
+<p id="noResults" role="status" hidden></p>
+<label id="selector"><span id="selectLabel"></span><select id="pick"></select></label>
 <section id="record" hidden>
-<p dir="ltr" id="identifier"></p><dl id="fields"></dl>
-<label><span id="statusLabel"></span><select id="status"><option value="open"></option><option value="closed"></option></select></label>
+<p id="identifier"></p><dl id="fields"></dl>
 <label><span id="notesLabel"></span><textarea id="notes" rows="4" spellcheck="false" autocomplete="off" maxlength="5000"></textarea></label>
-<button id="save"></button> <button id="remove" class="secondary"></button>
+<div class="actions"><label><span id="statusLabel"></span><select id="status"><option value="open"></option><option value="closed"></option></select></label>
+<button id="save"></button> <button id="remove" class="secondary"></button></div>
 </section></section>
 <p id="message" role="status"></p>
 </main><script src="box.js"></script><script src="viewer.js"></script></body></html>

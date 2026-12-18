@@ -36,6 +36,8 @@ def run(browser, folder):
     config = page.input_value('#config')
     for module in ROOT.glob('*.py'):
         shutil.copy(module,folder)
+    for stylesheet in ('admin_login.css','admin_dashboard.css'):
+        shutil.copy(ROOT/stylesheet,folder)
     shutil.copytree(ROOT/'website',folder/'website')
     (folder/'.streamlit').mkdir()
     data_key = base64.b64encode(secrets.token_bytes(32)).decode()
@@ -83,8 +85,13 @@ PRIVACY_CONFIGURATION_APPROVED="true"
           if(!document.querySelector('#requestStatus a'))throw Error(document.querySelector('#requestStatus').textContent);
         }''')
         page.goto(url+'/?admin=1&admin_lang=en')
-        page.locator('input[type=password]').first.fill('only-for-local-test')
-        page.get_by_role('button',name='Sign in',exact=True).click()
+        field = page.locator('input[type=password]').first
+        field.fill('only-for-local-test')
+        assert not page.locator('[data-testid="InputInstructions"]').first.is_visible()
+        page.get_by_role('button', name='Show password text').click()
+        assert page.locator('input[autocomplete=current-password]').get_attribute('type') == 'text'
+        page.get_by_role('button', name='Hide password text').click()
+        field.press('Enter')
         reader=page.frame_locator('iframe[title*="office_reader"]')
         def unlock():
             reader.locator('#file').set_input_files(private)
@@ -98,6 +105,9 @@ PRIVACY_CONFIGURATION_APPROVED="true"
         unlock()
         reader.locator('#search').fill('ClientMARK')
         reader.locator('#notes').fill('NotesMARK321')
+        reader.locator('#statusFilter').select_option('open')
+        assert reader.locator('#notes').input_value()=='NotesMARK321'
+        reader.locator('#statusFilter').select_option('all')
         reader.locator('#status').select_option('closed')
         reader.locator('#save').click()
         reader.get_by_text('Saved',exact=True).wait_for()
@@ -108,6 +118,15 @@ PRIVACY_CONFIGURATION_APPROVED="true"
         assert reader.locator('#status').input_value()=='closed'
         reader.locator('#remove').click()
         page.get_by_text('Confirm the request ID before deletion',exact=False).wait_for()
+        page.set_viewport_size({'width':390,'height':844})
+        for key in ['privacy','visits','settings','security','inbox']:
+            page.locator('.st-key-go_'+key+' button').click()
+            page.locator('.st-key-go_'+key+' button[kind=primary]').wait_for()
+            assert page.locator('.st-key-navigation').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        reader.locator('#file').wait_for()
+        page.locator('.st-key-admin_signout button').click()
+        page.locator('input[autocomplete=current-password]').wait_for()
+        assert not page.locator('.st-key-dashboard').count()
         assert len(frames)>4
         for marker in ['MARK321','0551234567',password,json.loads(private.read_text())['encrypted'][:60]]:
             assert marker.encode() not in b''.join(frames)

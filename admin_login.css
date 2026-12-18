@@ -1,0 +1,77 @@
+/* Two equal panes on desktop. The form uses at most 400px of its half. */
+.stApp:has(.st-key-office_login){background:#fafafa}
+[data-testid="stMainBlockContainer"]:has(.st-key-office_login){
+  max-width:none;padding:0;margin:0;
+}
+[data-testid="stMainBlockContainer"]:has(.st-key-office_login) [data-testid="stVerticalBlock"]:has(.st-key-office_login){gap:0}
+.st-key-office_login{
+  position:relative;width:50%!important;margin-left:auto;
+  min-height:100vh;min-height:100dvh;justify-content:center;
+  padding:80px clamp(30px,5vw,84px) 68px;
+}
+.stApp:has(.st-key-office_login) [data-testid="stHeader"]{display:none}
+.st-key-office_login :has(.office-links){position:static}
+.st-key-office_login [data-testid="stElementContainer"]:has(.office-links){display:contents}
+.st-key-office_login [data-testid="stMarkdownContainer"]:has(.office-links){display:contents}
+.st-key-office_login .login-heading h1{font-family:"IBM Plex Sans Arabic","IBM Plex Sans",sans-serif;letter-spacing:normal}
+.st-key-office_login:has([dir=rtl]) input{text-align:right}
+.office-photo{
+  position:fixed;inset:16px 50% 16px 16px;
+  background:var(--office-photo) 62% center/cover no-repeat;
+  border-radius:16px;pointer-events:none;
+}
+.office-links{
+  position:absolute;z-index:1;inset:24px clamp(28px,4vw,72px) auto;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.office-links a{
+  color:#32495e;text-decoration:none;display:inline-flex;gap:8px;
+  align-items:center;min-height:44px;font-size:15px;font-weight:500;
+}
+.office-links a:hover{color:#80562e;text-decoration:underline;text-underline-offset:5px}
+.office-links svg,.office-time svg{width:18px;height:18px;flex:none}
+.office-links[dir=ltr] .back-arrow{transform:scaleX(-1)}
+.st-key-office_login [data-testid="stForm"]{
+  margin:auto;max-width:400px;border:0;background:transparent;padding:0;
+}
+.st-key-office_login [data-testid="stAlert"]{max-width:400px;margin-inline:auto}
+.login-heading{text-align:center;padding-bottom:16px}
+.login-heading img{width:116px;display:block;margin:0 auto 32px}
+.login-heading h1{font-size:32px;font-weight:600;line-height:1.45;padding:0;margin:0;color:#183756}
+.login-heading p{font-size:16px;color:#526577;line-height:1.6;margin:6px 0 0}
+.st-key-office_login [data-testid="stWidgetLabel"]{margin-bottom:8px}
+.st-key-office_login [data-testid="stWidgetLabel"] p{font-size:15px;font-weight:500}
+.st-key-office_login [data-baseweb="input"]{
+  border:1px solid #99a7b3;border-radius:8px;height:52px;align-items:center;
+  background:#fff;overflow:hidden;
+}
+.st-key-office_login [data-baseweb="input"]:focus-within{
+  border-color:#183756;outline:3px solid #1837561a;
+}
+.st-key-office_login [data-baseweb="base-input"]{height:100%;background:transparent}
+.st-key-office_login [data-baseweb="input"] input{
+  height:100%;padding:0 14px;font-size:17px;line-height:normal;
+  background:transparent;direction:ltr;
+}
+.st-key-office_login [data-baseweb="input"] button{min-width:48px;height:100%;background:white}
+.st-key-office_login [data-testid="InputInstructions"]{display:none}
+.st-key-office_login [data-testid="stFormSubmitButton"] button{
+  min-height:50px;border-radius:8px;background:#183756;color:white;border:0;
+}
+.st-key-office_login [data-testid="stFormSubmitButton"] button:hover{background:#102639}
+.st-key-office_login [data-testid="stFormSubmitButton"] p{font-size:17px;font-weight:500}
+.office-time{display:flex;justify-content:center;align-items:center;gap:7px;
+  font-size:14px;line-height:1.6;color:#526577;text-align:center;margin:4px 0 0}
+.office-time svg{width:16px;height:16px}
+@media(max-width:860px){
+  .st-key-office_login{width:100%!important;justify-content:flex-start;padding:calc(104px + clamp(112px,20vh,200px)) 24px 44px}
+  .office-photo{position:absolute;inset:74px 16px auto;height:clamp(112px,20vh,200px);background-position:50% 58%;border-radius:12px}
+  .office-links{inset:14px 24px auto}
+  .login-heading img{width:92px;margin-bottom:20px}
+  .login-heading h1{font-size:27px}
+  .login-heading{padding-bottom:8px}
+}
+@media(max-width:860px) and (max-height:720px){
+  .office-photo{display:none}
+  .st-key-office_login{padding-top:78px;padding-bottom:24px;justify-content:center}
+}

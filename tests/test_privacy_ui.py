@@ -30,8 +30,12 @@ show_admin(st.session_state.test_store,'initial-test-password','966583077488')
                 app.text_input[0].set_value('initial-test-password')
                 next(b for b in app.button if b.label==('Sign in' if language=='en' else 'تسجيل الدخول')).click().run()
                 self.assertFalse(app.exception)
-                self.assertEqual(len(app.tabs),4)
+                for key in ('privacy','visits','settings','security'):
+                    app.button(key='go_'+key).click().run()
+                    self.assertFalse(app.exception)
+                    self.assertEqual(app.session_state['admin_page'],key)
                 self.assertTrue(any('alerts' in w.value or 'تنبيهات' in w.value for w in app.warning))
+                app.button(key='go_inbox').click().run()
                 from test_privacy import event
                 record=event()
                 app.session_state['test_store'].import_legacy_request(record)
