@@ -1,4 +1,4 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
 <title>محمد السبعان للمحاماة</title>
 <meta name="description" content="مكتب محمد السبعان للمحاماة والاستشارات القانونية في المملكة العربية السعودية. خدمات قانونية للشركات والأفراد.">
 
@@ -327,27 +327,27 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
       <div class="consult-form">
         <h2 data-i="formH"></h2>
         <p class="form-lede" data-i="formLede"></p>
-        <form id="form" novalidate>
+        <form spellcheck="false" id="form" novalidate>
           <div class="form-grid">
             <div class="field" data-f="name">
               <label for="f-name"><span data-i="fName"></span> <span class="req">*</span></label>
-              <input id="f-name" maxlength="120" name="name" type="text" autocomplete="name">
+              <input id="f-name" maxlength="120" type="text" autocomplete="name">
               <span class="err" data-err aria-live="polite"></span>
             </div>
             <div class="field" data-f="mobile">
               <label for="f-mobile"><span data-i="fMobile"></span> <span class="req">*</span></label>
-              <input id="f-mobile" maxlength="30" name="mobile" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="05XXXXXXXX">
+              <input id="f-mobile" maxlength="30" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="05XXXXXXXX">
               <span class="err" data-err aria-live="polite"></span>
             </div>
             <div class="field" data-f="email">
               <label for="f-email"><span data-i="fEmail"></span> <span class="req">*</span></label>
-              <input id="f-email" maxlength="254" name="email" type="email" dir="ltr" autocomplete="email">
+              <input id="f-email" maxlength="254" type="email" dir="ltr" autocomplete="email">
               <span class="err" data-err aria-live="polite"></span>
             </div>
             <div class="field" data-f="service">
               <label for="service-trigger"><span id="service-label" data-i="fService"></span> <span class="req">*</span></label>
               <div class="service-picker">
-                <select id="f-service" name="service" hidden tabindex="-1" aria-hidden="true"></select>
+                <select id="f-service" hidden tabindex="-1" aria-hidden="true"></select>
                 <button class="service-trigger" id="service-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="service-options" aria-labelledby="service-label service-value"><span id="service-value"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
                 <div class="service-options" id="service-options" role="listbox" aria-labelledby="service-label" hidden></div>
               </div>
@@ -355,18 +355,18 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
             </div>
             <div class="field full" data-f="subject">
               <label for="f-subject"><span data-i="fSubject"></span> <span class="req">*</span></label>
-              <input id="f-subject" maxlength="200" name="subject" type="text">
+              <input id="f-subject" maxlength="200" type="text">
               <span class="err" data-err aria-live="polite"></span>
             </div>
             <div class="field full" data-f="details">
               <label for="f-details"><span data-i="fDetails"></span> <span class="req">*</span></label>
-              <textarea id="f-details" maxlength="4000" name="details" aria-describedby="details-hint"></textarea>
+              <textarea id="f-details" maxlength="4000" aria-describedby="details-hint"></textarea>
               <span class="file-hint" id="details-hint" data-i="fDetailsHint"></span>
               <span class="err" data-err aria-live="polite"></span>
             </div>
             <div class="field full" data-f="consent">
               <label class="consent" for="f-consent">
-                <input id="f-consent" name="consent" type="checkbox">
+                <input id="f-consent" type="checkbox">
                 <span><span data-i="fConsent"></span> <a href="#privacy" data-i="privacyLink"></a></span>
               </label>
               <span class="err" data-err aria-live="polite"></span>
@@ -469,10 +469,11 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
   </div>
 </div>
 
+<script src="secure/box.js"></script>
 <script src="contact-config.js"></script>
 <script>
 /* Public settings supplied by the server; no credentials belong here. */
-var privacyPolicy={version:'2026-11-22.1',provider:'Streamlit Community Cloud (Snowflake)',country:'United States',requestsDays:30,analyticsDays:30,securityDays:90,dsrDays:730,approved:false};
+var privacyPolicy={version:'2026-12-18.1',provider:'Streamlit Community Cloud (Snowflake)',country:'United States',requestsDays:30,analyticsDays:30,securityDays:90,dsrDays:730,approved:false};
 var CONTACT = {phoneIntl:'',whatsIntl:'',whatsRaw:'',email:'',mapsUrl:'https://maps.app.goo.gl/cBHxwKfLqGYcoLCr8',addrAr:'جدة، المملكة العربية السعودية',addrEn:'Jeddah, Saudi Arabia'};
 
 /* ===== icon set ===== */
@@ -814,7 +815,7 @@ if(reduceMotion){
 
 
 /* Bidirectional Streamlit events: one acknowledged event at a time. */
-var hostNonce=null,eventQueue=[],inflight=null,visitQueued=false,enquiryBusy=false;
+var recipientKey="",hostNonce=null,eventQueue=[],inflight=null,visitQueued=false,enquiryBusy=false;
 var dataOwnerToken='';
 function ownerToken(){
   if(dataOwnerToken)return dataOwnerToken;
@@ -837,7 +838,7 @@ function analyticsToken(){
   return analyticsKey;
 }
 var analyticsConsent=null;
-try{if(localStorage.getItem('alsabaan-consent-policy')==='2026-11-22.1')analyticsConsent=localStorage.getItem('alsabaan-consent')}catch(e){}
+try{if(localStorage.getItem('alsabaan-consent-policy')==='2026-12-18.1')analyticsConsent=localStorage.getItem('alsabaan-consent')}catch(e){}
 if(analyticsConsent!=='accepted'&&analyticsConsent!=='essential')analyticsConsent=null;
 $('#cookieNotice').hidden=analyticsConsent!==null;
 function queueVisit(){
@@ -896,6 +897,9 @@ function renderPrivacyFacts(){
     [ar?'حقوقك':'Your rights',ar?'يمكنك طلب الاطلاع أو نسخة من بياناتك وتصحيحها وحذفها وسحب الموافقة عبر المكتب. سحب الموافقة لا يلغي المعالجة السابقة؛ قد يتطلب الاحتفاظ النظامي معالجة الطلب يدويًا. تقديم شكوى عبر منصة حوكمة البيانات الوطنية التابعة لسدايا.':'Contact the office to request access, a copy, correction, erasure or withdrawal of consent. Withdrawal does not undo prior processing; any legally required retention needs manual review. Complaints can be submitted through SDAIA’s National Data Governance Platform.'],
     [ar?'حالة النشر':'Deployment status',privacyPolicy.approved?(ar?'تم تفعيل الإعدادات من مشغّل الموقع.':'The operator has enabled the configuration.'):(ar?'مسودة إعدادات: لم تُعتمد مدد الاحتفاظ والاستضافة بعد؛ جمع الطلبات والإحصاءات الجديدة معطّل.':'Configuration draft: retention and hosting disclosures have not been approved; new request and analytics collection is disabled.')]
   ];
+  facts.push([ar?'تشفير النموذج':'Form encryption',ar?
+    'يشفّر متصفحك معلومات الاتصال والخدمة والموضوع والتفاصيل قبل الإرسال. يطّلع المكتب عليها بمفتاحه الخاص. يعالج الخادم معرّف الطلب وتوقيته ولغته وحالته ومصدره وسجل الموافقة. لا يشمل هذا التشفير محادثات واتساب.':
+    'Your browser encrypts contact details, service, subject and description before sending. The office reads them with its private key. The server processes the request ID, time, language, status, source and consent record. This encryption does not cover WhatsApp conversations.']);
   var root=$('#privacyFacts');root.textContent='';
   facts.forEach(function(f){var h=document.createElement('h3'),p=document.createElement('p');h.textContent=f[0];p.textContent=f[1];root.appendChild(h);root.appendChild(p)});
 }
@@ -908,6 +912,7 @@ function sendNext(){
   window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:setComponentValue',value:{...inflight.event,nonce:hostNonce},dataType:'json'},'*');
 }
 function receiveHost(args){
+  recipientKey=args.recipientKey||"";
   hostNonce=args.nonce||hostNonce;
   if(args.privacy){privacyPolicy=args.privacy;renderPrivacyFacts()}
   if(inflight&&args.receipt&&args.receipt.id===inflight.event.id){
@@ -929,6 +934,9 @@ function setSubmitBusy(busy){
 function submitEnquiry(fields,url){
   if(enquiryBusy)return;
   if(!privacyPolicy.approved){statusMessage(L==='ar'?'نموذج الطلب غير متاح مؤقتًا. يمكنك الاتصال بالمكتب أو التواصل عبر واتساب.':'The request form is temporarily unavailable. You can call the office or contact us on WhatsApp.',CONTACT.whatsRaw?waLink():null);return}
+  if(fields.source==='form'&&(!recipientKey||!window.isSecureContext||!window.crypto.subtle||typeof ConsultationBox==='undefined')){
+    statusMessage(L==='ar'?'التشفير غير متاح. لم يُرسل طلبك. يرجى الاتصال بالمكتب.':'Encryption unavailable. Nothing was sent. Please call the office.');return
+  }
   if(!window.confirm(L==='ar'?'سيُحفظ الطلب لدى المكتب، ثم يُفتح واتساب (Meta) برسالة عامة. راجع سياسة الخصوصية قبل المتابعة. هل توافق؟':'Your request will be saved by the office, then WhatsApp (Meta) opens with a generic message. Review the privacy policy before continuing. Do you agree?'))return;
   if(!hostNonce){statusMessage(L==='ar'?'يرجى الانتظار حتى اكتمال الاتصال ثم إعادة المحاولة.':'Please wait for the connection and try again.');return}
   enquiryBusy=true;
@@ -936,8 +944,14 @@ function submitEnquiry(fields,url){
   if(isForm)setSubmitBusy(true);
   var popup=window.open('about:blank','_blank');if(popup)popup.opener=null;
   statusMessage(L==='ar'?'جارٍ حفظ طلبك…':'Saving your request…');
-  Promise.resolve().then(function(){
-    eventQueue.push({event:{kind:'request',id:crypto.randomUUID(),language:L,...fields,owner_token:ownerToken(),policy_version:privacyPolicy.version,consent:true},done:function(receipt){
+  Promise.resolve().then(async function(){
+    const id=crypto.randomUUID();
+    const request={kind:'request',id,language:L,source:fields.source,owner_token:ownerToken(),policy_version:privacyPolicy.version,consent:true};
+    if(isForm){
+      const {name,mobile,email,service,subject,details}=fields;
+      request.box=await ConsultationBox.seal(recipientKey,id,'form',{name,mobile,email,service,subject,details});
+    }
+    eventQueue.push({event:request,done:function(receipt){
       enquiryBusy=false;if(isForm)setSubmitBusy(false);
       if(!receipt.ok){if(popup)popup.close();statusMessage(L==='ar'?'تعذر حفظ الطلب. راجع التفاصيل وأعد المحاولة.':'Unable to save the request. Check your details and try again.');return}
       if(isForm)$('#form').reset()

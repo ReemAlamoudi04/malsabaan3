@@ -16,10 +16,10 @@ class PrivacyUITests(unittest.TestCase):
 import sys
 sys.path.insert(0,{str(root)!r})
 import streamlit as st
-from storage import Store
+from store_fixture import TestStore
 from admin import show_admin
 if 'test_store' not in st.session_state:
-    st.session_state.test_store=Store({str(Path(tmp)/'data.sqlite3')!r})
+    st.session_state.test_store=TestStore({str(Path(tmp)/'data.sqlite3')!r})
 show_admin(st.session_state.test_store,'initial-test-password','966583077488')
 ''')
             for language in ('en','ar'):
@@ -34,7 +34,7 @@ show_admin(st.session_state.test_store,'initial-test-password','966583077488')
                 self.assertTrue(any('alerts' in w.value or 'تنبيهات' in w.value for w in app.warning))
                 from test_privacy import event
                 record=event()
-                app.session_state['test_store'].request(record)
+                app.session_state['test_store'].import_legacy_request(record)
                 app.run()
                 self.assertFalse(app.exception)
                 delete_label='Delete permanently' if language=='en' else 'الحذف نهائيًا'

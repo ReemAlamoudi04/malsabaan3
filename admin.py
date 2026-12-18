@@ -148,6 +148,8 @@ def show_admin(store, password, default_phone, get_secret=lambda key, default=""
             if signout.button(tr('Sign out', 'تسجيل الخروج'), key='admin_signout', use_container_width=True):
                 st.session_state.pop('admin_authenticated', None)
                 st.session_state.pop('admin_seen', None)
+                for name in ('office_receipt','office_delete','office_token','office_page'):
+                    st.session_state.pop(name, None)
                 st.session_state.pop('security_admin_access_logged', None)
                 store.security_event('admin_logout')
                 st.rerun()
@@ -158,6 +160,16 @@ def show_admin(store, password, default_phone, get_secret=lambda key, default=""
     requests_tab,dsr_tab,analytics_tab,settings_tab = st.tabs([tr('Consultations', 'الاستشارات'),tr('Data subject requests', 'طلبات أصحاب البيانات'),tr('Visitors', 'إحصاءات الزيارة'),tr('Office settings', 'إعدادات المكتب')])
     with requests_tab:
         st.caption(tr('Form submissions contain entered contact details. WhatsApp clicks record an enquiry handoff only; they do not confirm that a message was sent.', 'تحتوي طلبات الاستشارة على بيانات التواصل المُدخلة. تسجّل نقرات واتساب الانتقال للمحادثة فقط، ولا تؤكد إرسال رسالة.'))
+        from client_encryption import recipient
+        try:
+            recipient(get_secret('CONSULTATION_PUBLIC_KEY').strip())
+        except (ValueError, TypeError):
+            st.warning(tr('Form submissions paused. Configure CONSULTATION_PUBLIC_KEY using the offline key generator.',
+                          'إرسال النموذج متوقف. أضف CONSULTATION_PUBLIC_KEY من أداة إنشاء المفتاح المحلية.'))
+        count = store.encrypted_count()
+        if count:
+            show_encrypted(store, count, language, password, tr)
+            st.subheader(tr('Earlier requests and WhatsApp handoffs', 'الطلبات السابقة وإحالات واتساب'))
         st.caption(tr('Showing up to 50 matching requests. Search includes older requests. Bulk CSV export is disabled.', 'تُعرض حتى 50 نتيجة مطابقة، ويشمل البحث الطلبات الأقدم. تصدير CSV الجماعي معطّل.'))
         filter_col, search_col = st.columns([1,3])
         status = filter_col.selectbox(tr('Status filter', 'الحالة'), ['All','Open','Closed'], format_func=lambda v: tr(v, {'All':'الكل','Open':'مفتوحة','Closed':'مغلقة'}[v]))
@@ -193,24 +205,7 @@ def show_admin(store, password, default_phone, get_secret=lambda key, default=""
                 if st.form_submit_button(tr('Save request', 'حفظ الطلب')):
                     store.update_request(selected,new_status,notes)
                     st.rerun()
-            with st.expander(tr('Permanently delete this request', 'حذف هذا الطلب نهائيًا')):
-                st.caption(tr('Verify the requester’s identity before deleting. Removes the request, notes, attachments and linked consent. External copies require separate follow-up.', 'تحقق من هوية مقدم الطلب قبل الحذف. يُحذف الطلب والملاحظات والمرفقات والموافقة المرتبطة به. النسخ الخارجية تتطلب متابعة منفصلة.'))
-                with st.form('delete_request_'+selected):
-                    delete_password=st.text_input(tr('Confirm admin password','تأكيد كلمة مرور الإدارة'),type='password')
-                    delete_confirmation=st.checkbox(tr('Identity verified; permanently delete this request','تم التحقق من الهوية؛ احذف هذا الطلب نهائيًا'))
-                    delete_submit=st.form_submit_button(tr('Delete permanently','الحذف نهائيًا'))
-                if delete_submit:
-                    if not store.login_allowed():
-                        st.error(tr('Too many attempts. Wait 15 minutes.','محاولات كثيرة. انتظر 15 دقيقة.'))
-                    elif not delete_confirmation:
-                        st.error(tr('Confirm deletion first.','يرجى تأكيد الحذف.'))
-                    elif not store.verify_admin_password(delete_password,password):
-                        store.login_failed()
-                        st.error(tr('Incorrect password.','كلمة المرور غير صحيحة.'))
-                    else:
-                        store.delete_request(selected)
-                        st.session_state.pop('security_last_request',None)
-                        st.rerun()
+            delete_controls(store, selected, password, tr)
     with dsr_tab:
         show_dsr(store, tr)
     with analytics_tab:
@@ -347,3 +342,64 @@ def show_dsr(store, tr):
     if row['request_type'] in ('deletion', 'withdrawal'):
         st.caption(tr('To delete, open the Consultations tab, find the request and use “Permanently delete”. Also delete any WhatsApp chats, emails or downloaded files.',
                       'للحذف: افتح تبويب الاستشارات، وابحث عن الطلب، واستخدم «حذف هذا الطلب نهائيًا». واحذف أيضًا محادثات واتساب والرسائل والملفات المنزّلة.'))
+
+
+def delete_controls(store, selected, password, tr):
+    with st.expander(tr('Permanently delete this request', 'حذف هذا الطلب نهائيًا')):
+        st.caption(tr('Verify the requester’s identity before deleting. Removes the request, notes, attachments and linked consent. External copies require separate follow-up.', 'تحقق من هوية مقدم الطلب قبل الحذف. يُحذف الطلب والملاحظات والمرفقات والموافقة المرتبطة به. النسخ الخارجية تتطلب متابعة منفصلة.'))
+        with st.form('delete_request_'+selected):
+            delete_password=st.text_input(tr('Confirm admin password','تأكيد كلمة مرور الإدارة'),type='password')
+            delete_confirmation=st.checkbox(tr('Identity verified; permanently delete this request','تم التحقق من الهوية؛ احذف هذا الطلب نهائيًا'))
+            delete_submit=st.form_submit_button(tr('Delete permanently','الحذف نهائيًا'))
+        if delete_submit:
+            if not store.login_allowed():
+                st.error(tr('Too many attempts. Wait 15 minutes.','محاولات كثيرة. انتظر 15 دقيقة.'))
+            elif not delete_confirmation:
+                st.error(tr('Confirm deletion first.','يرجى تأكيد الحذف.'))
+            elif not store.verify_admin_password(delete_password,password):
+                store.login_failed()
+                st.error(tr('Incorrect password.','كلمة المرور غير صحيحة.'))
+            else:
+                store.delete_request(selected)
+                st.session_state.pop('security_last_request',None)
+                st.rerun()
+
+
+def show_encrypted(store, count, language, password, tr):
+    import streamlit.components.v1 as components
+    st.subheader(tr('Encrypted consultations', 'الاستشارات المشفّرة'))
+    page = 1
+    if count > 50:
+        page = st.number_input(tr('Page (50 requests each)', 'الصفحة (٥٠ طلبًا لكل صفحة)'),
+                               min_value=1, max_value=(count+49)//50, step=1)
+    rows = store.encrypted_page((page-1)*50)
+    ids = {row['id'] for row in rows}
+    signature = tuple(row['id'] for row in rows)
+    if signature != st.session_state.get('office_page'):
+        store.security_event('request_view', count=len(rows))
+        st.session_state.office_page = signature
+    viewer = components.declare_component('office_reader', path=str(Path(__file__).parent/'website/secure'))
+    event = viewer(rows=rows, language=language, receipt=st.session_state.get('office_receipt'),
+                   key='office_reader', default=None)
+    if (isinstance(event, dict) and event.get('id') in ids
+            and event.get('token') != st.session_state.get('office_token')):
+        st.session_state.office_token = event['token']
+        ident = event['id']
+        if event.get('action') == 'save':
+            ok = False
+            try:
+                store.save_encrypted(ident, event.get('status'), event.get('notes'), event.get('revision'))
+                ok = True
+            except ValueError:
+                store.security_event('invalid_event')
+            st.session_state.office_receipt = dict(id=ident, ok=ok, token=event['token'])
+            st.rerun()
+        elif event.get('action') == 'delete':
+            st.session_state.office_delete = ident
+    selected = st.session_state.get('office_delete')
+    if selected in ids:
+        st.warning(tr('Confirm the request ID before deletion', 'تأكد من رقم الطلب قبل الحذف')+' · '+selected)
+        if st.button(tr('Cancel deletion', 'إلغاء الحذف')):
+            st.session_state.pop('office_delete', None)
+            st.rerun()
+        delete_controls(store, selected, password, tr)

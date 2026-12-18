@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from storage import Store
+from store_fixture import TestStore
 
 
 class AdminPasswordTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class AdminPasswordTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = str(Path(self.temp.name) / 'test.sqlite3')
-        self.store = Store(self.path)
+        self.store = TestStore(self.path)
         self.bootstrap = 'initial-test-password'
 
     def test_bootstrap_requires_valid_secret(self):
@@ -25,7 +25,7 @@ class AdminPasswordTests(unittest.TestCase):
     def test_rotation_replaces_bootstrap_and_invalidates_sessions(self):
         before = self.store.admin_credential_version(self.bootstrap)
         self.store.change_admin_password(self.bootstrap, 'replacement-test-password', self.bootstrap)
-        reopened = Store(self.path)
+        reopened = TestStore(self.path)
         self.assertNotEqual(before, reopened.admin_credential_version(self.bootstrap))
         self.assertFalse(reopened.verify_admin_password(self.bootstrap, self.bootstrap))
         self.assertTrue(reopened.verify_admin_password('replacement-test-password', self.bootstrap))

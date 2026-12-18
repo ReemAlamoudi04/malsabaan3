@@ -5,7 +5,7 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from streamlit.testing.v1 import AppTest
-from storage import Store
+from store_fixture import TestStore
 from test_privacy import event,TOKEN_A
 
 
@@ -19,8 +19,8 @@ import sys, runpy
 from unittest.mock import patch
 sys.path.insert(0,{str(root)!r})
 import streamlit as st
-from storage import Store
-store=Store({db!r})
+from store_fixture import TestStore
+store=TestStore({db!r})
 def fake_component(*args,**kwargs):
     def render(**kwargs):
         value=st.session_state.get('test_payload')
@@ -30,7 +30,7 @@ st.cache_resource.clear()
 with patch('storage.Store',lambda **kwargs:store),patch('streamlit.components.v1.declare_component',fake_component),patch.object(st,'secrets',{{'PRIVACY_CONFIGURATION_APPROVED':{str(approved).lower()!r}}}):
     runpy.run_path({str(root/'app.py')!r},run_name='__main__')
 ''')
-        return AppTest.from_file(str(script),default_timeout=30),Store(db)
+        return AppTest.from_file(str(script),default_timeout=30),TestStore(db)
 
     def test_unapproved_collection_rejected_but_deletion_allowed(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -42,7 +42,7 @@ with patch('storage.Store',lambda **kwargs:store),patch('streamlit.components.v1
             self.assertEqual(store.requests(),[])
             self.assertFalse(app.session_state['receipt']['ok'])
             # Older records can still be erased when public collection is disabled.
-            store.request(event())
+            store.import_legacy_request(event())
             import uuid
             app.session_state['test_payload']=dict(kind='delete_data',id=str(uuid.uuid4()),owner_token=TOKEN_A,confirmed=True)
             app.run()
@@ -60,11 +60,23 @@ with patch('storage.Store',lambda **kwargs:store),patch('streamlit.components.v1
             self.assertFalse(app.session_state['receipt']['ok'])
             self.assertEqual(store.requests(),[])
 
-    def test_approved_submission_records_consent_once(self):
+    def test_plaintext_submission_rejected_even_when_approved(self):
         with tempfile.TemporaryDirectory() as folder:
             app,store=self.harness(folder,True)
             record=event();record['kind']='request';record['attachments']=[]
             app.session_state['test_payload']=record
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertFalse(app.session_state['receipt']['ok'])
+            self.assertEqual(store.requests(),[])
+            self.assertEqual(store.encrypted_count(),0)
+
+    def test_approved_whatsapp_handoff_records_consent_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app,store=self.harness(folder,True)
+            record=event()
+            payload={k:record[k] for k in ('id','language','owner_token','policy_version','consent')}
+            app.session_state['test_payload']=dict(payload,kind='request',source='whatsapp')
             app.run()
             self.assertFalse(app.exception)
             self.assertTrue(app.session_state['receipt']['ok'])

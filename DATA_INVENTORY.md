@@ -6,11 +6,14 @@ Audit scope: `malsabaan3` at 22 November 2026. No customer account or signup sys
 
 ## Application stores
 
+See [database encryption and upgrade](README.md#database-encryption-and-upgrade) for protected fields and key handling. The `encryption_v1` table stores an authenticated key check for the life of the database. It contains no client data or encryption key.
+
 All tables live in `data/preview.sqlite3` on the app server. New requests use an unguessable 256-bit deletion capability stored in the browser; the server stores its SHA-256 hash, never the key. Possessing the key authorizes deletion; keep it private. Legacy requests have no key and require admin identity verification.
 
 | Table/location | Fields/data | Purpose | Deletion/retention |
 |---|---|---|---|
-| `consultations` | UUID, timestamps, status, source, language, service, name, mobile, email, subject, details, notes, owner hash | Respond/follow up | Browser-key delete removes every linked request; verified admin delete handles legacy/individual requests. Proposed 30 days from creation, including open requests; legal review needed before approval. |
+| `encrypted_forms` | Request UUID, browser-encrypted form and notes, key fingerprint, revision | Local reading after admin login. Only the public key belongs in server configuration. | Foreign key cascade on consultation deletion and expiry. The lawyer holds the passphrase-protected private key file outside the service. |
+| `consultations` | UUID, timestamps, status, source, language, service, name, mobile, email, subject, details, notes, owner hash. For new forms the contact and content columns hold encrypted empty values. | Respond/follow up | Browser-key delete removes every linked request; verified admin delete handles legacy/individual requests. Proposed 30 days from creation, including open requests; legal review needed before approval. |
 | `attachments` | UUID, request UUID, timestamp, sanitized filename, file BLOB | Enquiry evidence | Explicit child deletion before parent, including legacy schemas. Same 30-day schedule. No separate upload directory or bucket. |
 | `visits` | UUID, salted visitor hash, timestamp, analytics-key hash | Optional visitor counts | Uses a separate browser analytics key (`alsabaan-analytics-key`), never the consultation key; the server rejects reuse in either direction and unlinks legacy rows on startup. 30-day expiry. |
 | `dsr_requests` | UUID, received/due/closed timestamps, request type, channel, requester reference (name or consultation ID only), identity-verified flag, extension reason, status, notes | Log of privacy requests (PDPL Art. 4, 21; Reg. Art. 3) | Closed requests expire after `DSR_RETENTION_DAYS` (proposed 730). Procedure: `DSR_PROCEDURE.md`. |

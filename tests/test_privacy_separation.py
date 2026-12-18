@@ -7,7 +7,8 @@ import tempfile
 import unittest
 import uuid
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from storage import Store, validate_settings, DEFAULTS
+from storage import validate_settings, DEFAULTS
+from store_fixture import TestStore
 from privacy_config import PrivacyConfig, POLICY_VERSION
 from test_privacy import event, TOKEN_A, TOKEN_C
 
@@ -19,10 +20,10 @@ def visit(token):
 class SeparationTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
-        self.store=Store(str(Path(self.tmp.name)/'db.sqlite3'))
+        self.store=TestStore(str(Path(self.tmp.name)/'db.sqlite3'))
 
     def test_analytics_cannot_reuse_a_consultation_key(self):
-        item=event();item['attachments']=[];self.store.request(item)
+        item=event();item['attachments']=[];self.store.import_legacy_request(item)
         with self.assertRaises(ValueError):self.store.visit(visit(TOKEN_A),'salt')
         with self.assertRaises(ValueError):self.store.record_consent(TOKEN_A,'analytics',True,POLICY_VERSION)
         self.store.visit(visit(TOKEN_C),'salt')
@@ -30,14 +31,14 @@ class SeparationTests(unittest.TestCase):
     def test_consultation_cannot_reuse_an_analytics_key(self):
         self.store.visit(visit(TOKEN_C),'salt')
         item=event(TOKEN_C);item['attachments']=[]
-        with self.assertRaises(ValueError):self.store.request(item)
+        with self.assertRaises(ValueError):self.store.import_legacy_request(item)
 
     def test_existing_linked_rows_are_unlinked_on_startup(self):
-        item=event();item['attachments']=[];self.store.request(item)
+        item=event();item['attachments']=[];self.store.import_legacy_request(item)
         owner=self.store.owner_hash(TOKEN_A)
         with self.store.connection() as c:
             c.execute("INSERT INTO visits(id,visitor_hash,created_at,owner_hash) VALUES (?,?,?,?)",(str(uuid.uuid4()),'h','2026-01-01T00:00:00+00:00',owner))
-        Store(self.store.path)
+        TestStore(self.store.path)
         with self.store.connection() as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM visits WHERE owner_hash=?',(owner,)).fetchone()[0],0)
 
@@ -53,7 +54,7 @@ class SeparationTests(unittest.TestCase):
 class DSRTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
-        self.store=Store(str(Path(self.tmp.name)/'db.sqlite3'))
+        self.store=TestStore(str(Path(self.tmp.name)/'db.sqlite3'))
 
     def test_deadline_is_30_days_and_extension_60(self):
         ident=self.store.add_dsr('access','phone','Test person')

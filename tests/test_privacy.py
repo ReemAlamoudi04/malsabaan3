@@ -9,7 +9,7 @@ import unittest
 import uuid
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from storage import Store
+from store_fixture import TestStore
 from privacy_config import PrivacyConfig, POLICY_VERSION
 from ai_privacy import send_to_ai, redact_identifiers, AIProcessingDisabled
 from security_monitor import deliver_alerts
@@ -32,16 +32,16 @@ class PrivacyTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path=Path(self.tmp.name)/'db.sqlite3'
-        self.store=Store(str(self.path))
+        self.store=TestStore(str(self.path))
 
     def count(self,table):
         with self.store.connection() as c:
             return c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]
 
     def test_owner_erasure_is_complete_and_isolated(self):
-        self.store.request(event())
+        self.store.import_legacy_request(event())
         other=event(TOKEN_B);other['details']='OTHER_RECORD';other['subject']='OTHER_RECORD';other['attachments']=[]
-        self.store.request(other)
+        self.store.import_legacy_request(other)
         visit=dict(id=str(uuid.uuid4()),visitor=str(uuid.uuid4()),owner_token=TOKEN_C,analytics_consent=True,policy_version=POLICY_VERSION)
         self.store.visit(visit,'a-private-salt')
         self.store.record_consent(TOKEN_C,'analytics',False,POLICY_VERSION)
@@ -61,11 +61,11 @@ class PrivacyTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.store.delete_owned_data('0583077488')
         for field,value in [('owner_token',None),('consent',False),('policy_version','old')]:
             item=event();item[field]=value
-            with self.assertRaises(ValueError):self.store.request(item)
+            with self.assertRaises(ValueError):self.store.import_legacy_request(item)
         self.assertEqual(self.count('consultations'),0)
 
     def test_current_version_and_timestamp_stored_without_token(self):
-        item=event();self.store.request(item);self.store.request(item)
+        item=event();self.store.import_legacy_request(item);self.store.import_legacy_request(item)
         self.assertEqual(self.count('consultations'),1)
         self.assertEqual(self.count('consents'),1)
         with self.store.connection() as c:
@@ -75,7 +75,7 @@ class PrivacyTests(unittest.TestCase):
             self.assertNotIn(TOKEN_A,str(row))
 
     def test_legacy_individual_erasure_deletes_blobs_and_consent(self):
-        item=event();self.store.request(item)
+        item=event();self.store.import_legacy_request(item)
         with self.store.connection() as c:c.execute("UPDATE consultations SET owner_hash='' WHERE id=?",(item['id'],))
         self.store.delete_request(item['id'])
         self.assertEqual(self.count('attachments'),0)
@@ -84,8 +84,8 @@ class PrivacyTests(unittest.TestCase):
         self.assertNotIn(MARKER.encode(),self.path.read_bytes())
 
     def test_retention_is_gated_and_removes_expired_data(self):
-        old=event();self.store.request(old)
-        recent=event(TOKEN_B);self.store.request(recent)
+        old=event();self.store.import_legacy_request(old)
+        recent=event(TOKEN_B);self.store.import_legacy_request(recent)
         earlier=(datetime.now(timezone.utc)-timedelta(days=31)).isoformat()
         with self.store.connection() as c:c.execute('UPDATE consultations SET created_at=? WHERE id=?',(earlier,old['id']))
         self.assertFalse(self.store.purge_expired(PrivacyConfig()))
@@ -127,7 +127,7 @@ class PrivacyTests(unittest.TestCase):
             c.execute('CREATE TABLE consultations (id TEXT PRIMARY KEY,created_at TEXT,updated_at TEXT,status TEXT,source TEXT,language TEXT,service TEXT,name TEXT,mobile TEXT,email TEXT,details TEXT,notes TEXT)')
             c.execute('INSERT INTO consultations VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(str(uuid.uuid4()),'2026-11-01','2026-11-01','open','form','ar','General','Legacy','0583077488','legacy@example.com','Old request',''))
             c.execute('CREATE TABLE visits (id TEXT PRIMARY KEY,visitor_hash TEXT,created_at TEXT)')
-        migrated=Store(str(legacy))
+        migrated=TestStore(str(legacy))
         self.assertEqual(migrated.requests()[0]['owner_hash'],'')
         self.assertEqual(migrated.requests()[0]['name'],'Legacy')
         with migrated.connection() as c:

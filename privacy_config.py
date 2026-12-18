@@ -1,7 +1,7 @@
 """Explicit deployment facts and proposed retention defaults; not legal approval."""
 from dataclasses import dataclass
 
-POLICY_VERSION = '2026-11-22.1'
+POLICY_VERSION = '2026-12-18.1'
 
 @dataclass(frozen=True)
 class PrivacyConfig:

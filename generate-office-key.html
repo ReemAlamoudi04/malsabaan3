@@ -1,0 +1,48 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إعداد مفتاح المكتب</title>
+<style>body{font:18px/1.8 system-ui;color:#183756;max-width:620px;margin:6vh auto;padding:20px}input,button,textarea{display:block;width:100%;box-sizing:border-box;padding:12px;font:inherit;margin-bottom:16px;border:1px solid #82959e}button{background:#183756;color:white;cursor:pointer}textarea{font:14px monospace}a{color:#634122}</style>
+<h1>إعداد مفتاح المكتب</h1>
+<p>افتح هذا الملف المحلّي على جهاز المحامي الموثوق. يمكنك فصل الإنترنت. أنشئ مفتاحًا مرة واحدة واحتفظ بملفه وعبارة المرور في مكانين آمنين. فقدان أحدهما يمنع قراءة الطلبات السابقة.</p>
+<label>عبارة مرور فريدة من ١٦ حرفًا على الأقل<input type="password" autocomplete="new-password" id="pass"></label>
+<label>تأكيد عبارة المرور<input type="password" autocomplete="new-password" id="confirm"></label>
+<button id="generate">إنشاء مفتاح المكتب</button>
+<p id="status" role="status"></p>
+<section hidden id="result">
+<a id="download">١. حفظ ملف المفتاح الخاص المحمي</a>
+<p>لا ترسل الملف ولا ترفعه إلى الخادم. احفظ نسخة احتياطية آمنة منه. بعد حفظه، انسخ السطر التالي فقط إلى إعدادات Streamlit Secrets ثم أعد تشغيل التطبيق.</p>
+<textarea id="config" dir="ltr" readonly rows="10"></textarea>
+</section>
+<script src="website/secure/box.js"></script>
+<script>
+const el = id => document.getElementById(id);
+el('generate').onclick = async () => {
+  const message=el('status'), button=el('generate');
+  if(location.protocol!=='file:' || !crypto.subtle || window!==window.top){
+    message.textContent='افتح الملف مباشرة من جهازك في متصفح حديث.';return;
+  }
+  const password=el('pass').value;
+  if(password.trim().length<16 || password!==el('confirm').value){
+    message.textContent='تأكد من طول عبارة المرور وتطابقها.';return;
+  }
+  button.disabled=true;
+  message.textContent='جارٍ إنشاء المفتاح واختباره محليًا…';
+  try{
+    const file=await ConsultationBox.create(password);
+    const keys=await ConsultationBox.unlock(file,password);
+    const probe=await ConsultationBox.seal(file.spki,'test','form','ok');
+    if(await ConsultationBox.open(keys,'test','form',probe)!=='ok')throw Error();
+    const link=el('download');
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:'application/json'}));
+    link.download='office-'+keys.kid.replace(/[^a-z0-9]/gi,'').slice(0,10)+'.private.json';
+    el('config').value='CONSULTATION_PUBLIC_KEY = "'+file.spki+'"';
+    el('result').hidden=false;
+    el('pass').value=el('confirm').value='';
+    message.textContent='نجح الاختبار. احفظ الملف قبل إغلاق الصفحة.';
+  }catch{
+    button.disabled=false;
+    message.textContent='تعذّر إنشاء المفتاح. تأكد من وجود ملفات المشروع كاملة ومن استخدام متصفح حديث.';
+  }
+};
+</script></html>

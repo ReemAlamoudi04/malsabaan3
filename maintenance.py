@@ -24,7 +24,7 @@ def main():
         return
     if not policy.approved:
         raise SystemExit('Retention not run: approve configuration first.')
-    store=Store(os.environ.get('DATABASE_PATH',str(Path(__file__).parent/'data/preview.sqlite3')))
+    store=Store(os.environ.get('DATABASE_PATH',str(Path(__file__).parent/'data/preview.sqlite3')), encryption_key=os.environ.get('DATA_ENCRYPTION_KEY'))
     store.purge_expired(policy)
     if not deliver_alerts(store,os.environ.get):
         raise SystemExit('Retention completed, but email alerts are not configured or delivery failed.')

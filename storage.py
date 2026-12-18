@@ -1,4 +1,6 @@
 """Validated storage for requests, anonymous browser visits and office settings."""
+from client_encryption import validate_box
+from field_encryption import FieldEncryption, FIELDS
 from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -86,7 +88,8 @@ def validate_settings(data):
     return result
 
 class Store:
-    def __init__(self, path='data/preview.sqlite3'):
+    def __init__(self, path='data/preview.sqlite3', *, encryption_key):
+        self.crypto = FieldEncryption(encryption_key)
         self.path = path
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.initialize()
@@ -112,6 +115,7 @@ class Store:
 
     def initialize(self):
         with self.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
             for sql in [
                 'CREATE TABLE IF NOT EXISTS consultations (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN (\'open\',\'closed\')), source TEXT NOT NULL, language TEXT NOT NULL, service TEXT NOT NULL, name TEXT NOT NULL, mobile TEXT NOT NULL, email TEXT NOT NULL, details TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\')',
                 'CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, visitor_hash TEXT NOT NULL, created_at TEXT NOT NULL)',
@@ -121,6 +125,9 @@ class Store:
                 'CREATE TABLE IF NOT EXISTS office_settings (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS admin_credentials (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, digest TEXT NOT NULL, version TEXT NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS login_attempts (id TEXT PRIMARY KEY, created_at TEXT NOT NULL)',
+                """CREATE TABLE IF NOT EXISTS encrypted_forms (
+                    id TEXT PRIMARY KEY REFERENCES consultations(id) ON DELETE CASCADE,
+                    payload TEXT NOT NULL, notes TEXT, revision INTEGER NOT NULL DEFAULT 0)""",
                 'CREATE TABLE IF NOT EXISTS attachments (id TEXT PRIMARY KEY, consultation_id TEXT NOT NULL REFERENCES consultations(id), created_at TEXT NOT NULL, filename TEXT NOT NULL, content BLOB NOT NULL)',
                 'CREATE INDEX IF NOT EXISTS attachments_consultation ON attachments(consultation_id)',
                 'CREATE INDEX IF NOT EXISTS consultations_created ON consultations(created_at)',
@@ -134,6 +141,7 @@ class Store:
             for table in ('consultations', 'visits'):
                 if 'owner_hash' not in [row['name'] for row in self.run(c, 'PRAGMA table_info('+table+')')]:
                     self.run(c, 'ALTER TABLE '+table+" ADD COLUMN owner_hash TEXT NOT NULL DEFAULT ''")
+            self.crypto.initialize(c)
             # Analytics must never share a key with consultation requests.
             self.run(c, "UPDATE visits SET owner_hash='' WHERE owner_hash<>'' AND owner_hash IN (SELECT owner_hash FROM consultations WHERE owner_hash<>'')")
             self.run(c, "UPDATE consents SET owner_hash='' WHERE purpose='analytics' AND owner_hash<>'' AND owner_hash IN (SELECT owner_hash FROM consultations WHERE owner_hash<>'')")
@@ -305,7 +313,23 @@ class Store:
             self.run(c,'INSERT INTO consents VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',(event_id,owner,None,'analytics',1,POLICY_VERSION,now()))
             self.run(c, 'INSERT INTO visits(id,visitor_hash,created_at,owner_hash) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING', (event_id, digest, now(), owner))
 
-    def request(self, event):
+    def request(self, event, kid=None):
+        """Only this entry point accepts public consultation events."""
+        allowed = {'kind','id','language','source','owner_token','policy_version','consent','nonce'}
+        box = None
+        if event.get('source') == 'form':
+            allowed.add('box')
+            box = event.get('box')
+            validate_box(box, kid)
+        if set(event) != allowed or event['kind'] != 'request' or event['id'] != valid_id(event['id']):
+            raise ValueError('Invalid request envelope')
+        return self._insert_request(event, box)
+
+    def import_legacy_request(self, event):
+        """Import trusted legacy records only. Public events use request."""
+        return self._insert_request(event, None)
+
+    def _insert_request(self, event, box):
         owner = self.owner_hash(event.get('owner_token'))
         from privacy_config import POLICY_VERSION
         if event.get('policy_version') != POLICY_VERSION:
@@ -316,17 +340,18 @@ class Store:
         source = event.get('source')
         if source not in ['form', 'whatsapp'] or event.get('language') not in ['ar', 'en']:
             raise ValueError('Invalid request type')
+        legacy_form = source == 'form' and box is None
         service = text(event.get('service', ''), 200)
-        name = text(event.get('name', ''), 120, source == 'form')
-        mobile = text(event.get('mobile', ''), 30, source == 'form')
+        name = text(event.get('name', ''), 120, legacy_form)
+        mobile = text(event.get('mobile', ''), 30, legacy_form)
         email = text(event.get('email', ''), 254)
-        subject = text(event.get('subject', ''), 200, source == 'form')
-        details = text(event.get('details', ''), 4000, source == 'form')
+        subject = text(event.get('subject', ''), 200, legacy_form)
+        details = text(event.get('details', ''), 4000, legacy_form)
         files = event.get('attachments', [])
         if not isinstance(files, list) or len(files) > MAX_ATTACHMENTS or (files and source != 'form'):
             raise ValueError('Invalid attachments')
         files = [attachment(item) for item in files]
-        if source == 'form':
+        if legacy_form:
             if event.get('consent') is not True or len(name) < 2:
                 raise ValueError('Your consent and name are required.')
             if not re.fullmatch(r'(?:0?5\d{8}|(?:\+?966)5\d{8})', mobile):
@@ -337,32 +362,84 @@ class Store:
         with self.connection() as c:
             if self.run(c, "SELECT 1 FROM visits WHERE owner_hash=? UNION SELECT 1 FROM consents WHERE purpose='analytics' AND owner_hash=?", (owner, owner)).fetchone():
                 raise ValueError('Consultation requests must use a separate key.')
-            inserted = self.run(c, 'INSERT INTO consultations(id,created_at,updated_at,status,source,language,service,name,mobile,email,subject,details,notes,owner_hash) VALUES (?,?,?,\'open\',?,?,?,?,?,?,?,?,\'\',?) ON CONFLICT(id) DO NOTHING', (ident, timestamp, timestamp, source, event['language'], service, name, mobile, email, subject, details, owner)).rowcount
+            values = (service, name, mobile, email, subject, details, '')
+            sealed = [self.crypto.seal('consultations', ident, field, value)
+                      for field, value in zip(FIELDS['consultations'], values)]
+            inserted = self.run(c, """
+                INSERT INTO consultations(id,created_at,updated_at,status,source,language,
+                    service,name,mobile,email,subject,details,notes,owner_hash)
+                VALUES (?,?,?,'open',?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING
+            """, (ident, timestamp, timestamp, source, event['language'], *sealed, owner)).rowcount
+            if inserted and box is not None:
+                c.execute('INSERT INTO encrypted_forms(id,payload) VALUES (?,?)', (ident, json.dumps(box)))
             if inserted:
                 self.run(c,'INSERT INTO consents VALUES(?,?,?,?,?,?,?)',(str(uuid.uuid4()),owner,ident,'consultation',1,POLICY_VERSION,timestamp))
             for filename, content in files if inserted else []:
-                self.run(c, 'INSERT INTO attachments(id,consultation_id,created_at,filename,content) VALUES (?,?,?,?,?)', (str(uuid.uuid4()), ident, timestamp, filename, content))
+                file_id = str(uuid.uuid4())
+                self.run(c, 'INSERT INTO attachments(id,consultation_id,created_at,filename,content) VALUES (?,?,?,?,?)',
+                         (file_id, ident, timestamp,
+                          self.crypto.seal('attachments', file_id, 'filename', filename, ident),
+                          self.crypto.seal('attachments', file_id, 'content', content, ident)))
         return ident
 
     def attachments(self, ident):
         with self.connection() as c:
-            return [dict(row) for row in self.run(c, 'SELECT id,filename,content FROM attachments WHERE consultation_id=? ORDER BY created_at,filename', (valid_id(ident),)).fetchall()]
+            rows = self.run(c, 'SELECT * FROM attachments WHERE consultation_id=? ORDER BY created_at', (valid_id(ident),))
+            files = [self.crypto.open_row('attachments', row) for row in rows]
+            files.sort(key=lambda item: (item['created_at'], item['filename']))
+            return [{k: item[k] for k in ('id', 'filename', 'content')} for item in files]
+
+    def encrypted_page(self, offset=0):
+        with self.connection() as c:
+            rows = c.execute('''SELECT c.id, c.created_at, c.language, c.status, e.payload, e.notes, e.revision
+                FROM consultations c JOIN encrypted_forms e ON c.id=e.id
+                ORDER BY c.created_at DESC, c.id LIMIT 50 OFFSET ?''', (offset,))
+            return [dict(row, payload=json.loads(row['payload']),
+                         notes=json.loads(row['notes']) if row['notes'] else None) for row in rows]
+
+    def encrypted_count(self):
+        with self.connection() as c:
+            return c.execute('SELECT count(*) FROM encrypted_forms').fetchone()[0]
+
+    def save_encrypted(self, ident, status, notes, revision):
+        ident = valid_id(ident)
+        if status not in ('open','closed') or type(revision) is not int:
+            raise ValueError('Invalid update')
+        with self.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
+            row = c.execute('SELECT payload FROM encrypted_forms WHERE id=? AND revision=?',
+                            (ident, revision)).fetchone()
+            if not row:
+                raise ValueError('Refresh before saving')
+            validate_box(notes, json.loads(row[0])['kid'])
+            c.execute('UPDATE encrypted_forms SET notes=?, revision=revision+1 WHERE id=?',
+                      (json.dumps(notes), ident))
+            c.execute('UPDATE consultations SET status=?,updated_at=? WHERE id=?', (status, now(), ident))
 
     def requests(self, limit=50, query='', status='All'):
         if not 1 <= limit <= 50 or status not in ('All','Open','Closed'):
             raise ValueError('Invalid query')
-        pattern='%'+query.lower()+'%'
+        needle = query.casefold()
+        matches = []
         with self.connection() as c:
-            return [dict(row) for row in self.run(c,
-                "SELECT * FROM consultations WHERE (?='All' OR status=?) AND (?='' OR lower(name||' '||mobile||' '||service||' '||subject) LIKE ?) ORDER BY created_at DESC LIMIT ?",
-                (status,status.lower(),query,pattern,limit)).fetchall()]
-
+            rows = self.run(c, "SELECT * FROM consultations WHERE id NOT IN (SELECT id FROM encrypted_forms) AND (?='All' OR status=?) ORDER BY created_at DESC",
+                            (status, status.lower()))
+            for row in rows:
+                item = self.crypto.open_row('consultations', row)
+                if needle and needle not in ' '.join(item[k] for k in ('name','mobile','service','subject')).casefold():
+                    continue
+                matches.append(item)
+                if len(matches) == limit:
+                    break
+        return matches
 
     def update_request(self, ident, status, notes):
         if status not in ['open', 'closed']:
             raise ValueError('Invalid status')
+        ident = valid_id(ident)
+        sealed = self.crypto.seal('consultations', ident, 'notes', text(notes, 5000))
         with self.connection() as c:
-            self.run(c, 'UPDATE consultations SET status=?,notes=?,updated_at=? WHERE id=?', (status, text(notes, 5000), now(), valid_id(ident)))
+            self.run(c, 'UPDATE consultations SET status=?,notes=?,updated_at=? WHERE id=? AND id NOT IN (SELECT id FROM encrypted_forms)', (status, sealed, now(), ident))
 
     def metrics(self):
         with self.connection() as c:
@@ -398,14 +475,17 @@ class Store:
         received = datetime.now(timezone.utc)
         ident = str(uuid.uuid4())
         with self.connection() as c:
-            self.run(c, "INSERT INTO dsr_requests(id,received_at,request_type,channel,requester_ref,due_at,status,notes) VALUES (?,?,?,?,?,?,'open',?)",
-                     (ident, received.isoformat(), request_type, channel, text(requester_ref, 120, True),
-                      (received + timedelta(days=30)).isoformat(), text(notes, 2000)))
+            self.run(c, "INSERT INTO dsr_requests(id,received_at,request_type,channel,requester_ref,due_at,status,notes,extension_reason) VALUES (?,?,?,?,?,?,'open',?,?)",
+                     (ident, received.isoformat(), request_type, channel,
+                      self.crypto.seal('dsr_requests', ident, 'requester_ref', text(requester_ref, 120, True)),
+                      (received + timedelta(days=30)).isoformat(),
+                      self.crypto.seal('dsr_requests', ident, 'notes', text(notes, 2000)),
+                      self.crypto.seal('dsr_requests', ident, 'extension_reason', '')))
         return ident
 
     def dsr_requests(self, limit=100):
         with self.connection() as c:
-            return [dict(row) for row in self.run(c, "SELECT * FROM dsr_requests ORDER BY status='open' DESC, due_at ASC LIMIT ?", (int(limit),))]
+            return [self.crypto.open_row('dsr_requests', row) for row in self.run(c, "SELECT * FROM dsr_requests ORDER BY status='open' DESC, due_at ASC LIMIT ?", (int(limit),))]
 
     def update_dsr(self, ident, status, identity_verified, notes, extend_reason=''):
         if status not in ('open', 'completed', 'refused') or type(identity_verified) is not bool:
@@ -427,5 +507,7 @@ class Store:
                 due = (datetime.fromisoformat(row['received_at']) + timedelta(days=60)).isoformat()
                 extended = 1
             closed = now() if status != 'open' else None
-            self.run(c, 'UPDATE dsr_requests SET status=?,identity_verified=?,notes=?,due_at=?,extended=?,extension_reason=CASE WHEN ?<>\'\' THEN ? ELSE extension_reason END,closed_at=? WHERE id=?',
-                     (status, int(identity_verified), notes, due, extended, extend_reason, extend_reason, closed, ident))
+            reason = self.crypto.seal('dsr_requests', ident, 'extension_reason', extend_reason) if extend_reason else None
+            self.run(c, 'UPDATE dsr_requests SET status=?,identity_verified=?,notes=?,due_at=?,extended=?,extension_reason=COALESCE(?,extension_reason),closed_at=? WHERE id=?',
+                     (status, int(identity_verified), self.crypto.seal('dsr_requests', ident, 'notes', notes),
+                      due, extended, reason, closed, ident))

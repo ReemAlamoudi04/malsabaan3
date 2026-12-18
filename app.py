@@ -8,6 +8,7 @@ import traceback
 import streamlit as st
 import streamlit.components.v1 as components
 from storage import Store
+from client_encryption import recipient
 from admin import show_admin
 from privacy_config import PrivacyConfig
 from security_monitor import deliver_alerts
@@ -23,7 +24,7 @@ def secret(key, default=''):
 
 @st.cache_resource
 def storage():
-    return Store(path=str(ROOT / 'data/preview.sqlite3'))
+    return Store(path=str(ROOT / 'data/preview.sqlite3'), encryption_key=secret('DATA_ENCRYPTION_KEY'))
 
 try:
     store = storage()
@@ -63,8 +64,13 @@ body{background:#183756}
 
 if 'event_nonce' not in st.session_state:
     st.session_state.event_nonce = secrets.token_urlsafe(24)
+public_key = secret('CONSULTATION_PUBLIC_KEY').strip()
+try:
+    recipient_id = recipient(public_key)
+except (ValueError, TypeError):
+    public_key, recipient_id = '', None
 website = components.declare_component('alsabaan_website', path=str(ROOT / 'website'))
-event = website(contact=contact, privacy=policy.public(), nonce=st.session_state.event_nonce, receipt=st.session_state.get('receipt'), key='firm-website', default=None)
+event = website(recipientKey=public_key, contact=contact, privacy=policy.public(), nonce=st.session_state.event_nonce, receipt=st.session_state.get('receipt'), key='firm-website', default=None)
 if isinstance(event, dict) and event.get('id') != st.session_state.get('last_event'):
     ident = event.get('id')
     if not isinstance(ident, str) or len(ident) > 40 or event.get('nonce') != st.session_state.event_nonce:
@@ -87,7 +93,7 @@ if isinstance(event, dict) and event.get('id') != st.session_state.get('last_eve
             recent = [t for t in st.session_state.get('request_times', []) if time.time()-t < 600]
             if len(recent) >= 20:
                 raise ValueError('Too many requests; please try again later.')
-            store.request(event)
+            store.request(event, recipient_id)
             st.session_state.request_times = recent + [time.time()]
         else:
             raise ValueError('Unsupported event')
