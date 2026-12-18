@@ -1,6 +1,6 @@
 {
   "version": "malsabaan3",
-  "saved_date": "2026-11-05",
+  "saved_date": "2026-12-18",
   "timezone": "Asia/Riyadh",
   "description": "Video hero with centered statement, vision and mission boxes, about section, six opening expertise boxes and a separate consultation page.",
   "entrypoint": "app.py",
@@ -9,13 +9,13 @@
     ".gitignore": "18a34dc1a67c354b71ccc7784a33bfc7de5834cc5984be90793b6b14069e7e8f",
     ".streamlit/config.toml": "91adc874f6c2282bc1f55560569844d466fc78360698cc9ec006bd908aa23c17",
     "DEPLOY_EACH_VERSION.md": "0e33ead6fff8fd6534dc1801961903e5aef5069a8aeb89eed6ed687ede10c0b7",
-    "README.md": "90a0d15f10dc3c8e25599b8bf03201389fbac809f72d0c5b5ad21c360518fd96",
-    "admin.py": "a362a63fb826c0c863e2029151b13298e31096221f87c17dc70dc353682a6800",
-    "app.py": "43d3431bfd63f66bcfd11589d864c281a050ea106bf94679a08629208b475ae4",
+    "README.md": "299562234d8b9bc48bfc11f0b90a164851069a43baaf784e8bf6514dd7bc3854",
+    "admin.py": "ff049f9c69efc678bea4311f37bb924a0c4b71e8bb594f35c3f33abf321e1c3d",
+    "app.py": "c86373004a383c08938fe8967ca703348aa1c00f40f1faa64f9580d1a0180132",
     "requirements.txt": "03ab59d623b3a16f80ac0067dd9a75865704cd32e82f26884d5469bd7aad9bdd",
-    "secrets.example.toml": "6678bb184ec22d6cbd964b217056e47cee03f6d6fa5fb3ea8b82c86c72e28099",
-    "storage.py": "b5183c611cd7e014cbdc2992f29d7f0f844fff75c8e16ea89278554c936ef9f0",
-    "website/alternative.css": "a01e06461e584e1a22ad935fd480a08d7f38a24f125aaee486335c1a0173f2b5",
+    "secrets.example.toml": "07a3f9ebf1babdb82761aa918c5b1ebbe2c522d26b7dd6864309fd70051a3a4e",
+    "storage.py": "5529c972fc8e421979390a454629f0407e88f9aed7ce1c39846c19d2f77fca44",
+    "website/alternative.css": "ce7b82d341f43bf4ee80f8cf7bafba596ef33929da20195db9cbb0224be42630",
     "website/assets/hero.mp4": "868264a81cbf0026bddf40307ffc2880012208f927283bb67c39fc8c3b451234",
     "website/assets/legal-details.jpg": "259caf349693eb10fadb8d3d26b78a0c2c697bfdbba413dca4de9846fe1fb587",
     "website/assets/logo-full.png": "deeea5b9d93fd0dcbc1ce942180bf02b441824c8769b3320ecff8ce752cf6bb6",
@@ -25,8 +25,8 @@
     "website/assets/office-brand.jpg": "0ac9c6deecac5461f3bb053f285a03d3425c20dee84efb4ad6de16835e388a5d",
     "website/assets/office-desk.jpg": "01b34089435ec3f214c3316a20487f1aeb52d0a823b2bb47d21ee3f07e63781d",
     "website/assets/reception.jpg": "53f8370fbdcbfb3c0383d3ac54bab70fd453e3e8f8dd488387d8ddfa08b2bbcb",
-    "website/contact-config.js": "f1e23c0635851e483de7214db4bea01f8da4fb8c2a608ab822a6688d779f298a",
-    "website/index.html": "1c6b58d3c705c68f3b3fa47d924a8da699a9115ee5a5784ad16b61e993834062",
+    "website/contact-config.js": "b9753a94fefe7b10635e0f5c041259bc0bf0d1c3ea41786d97189c889f682f10",
+    "website/index.html": "947c73e702389570b3468e94374bb1548dcfc2e2421e5a0bc0fe8b3cede56d6d",
     "website/theme.css": "12e3170ceadd2378b2e8f94c0a348eea376e1805f8a5251483d9cb721f321ed7"
   }
 }

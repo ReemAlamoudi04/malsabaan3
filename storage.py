@@ -132,6 +132,7 @@ class Store:
                 'CREATE INDEX IF NOT EXISTS consultations_created ON consultations(created_at)',
                 'CREATE INDEX IF NOT EXISTS visits_created ON visits(created_at)',
                 "CREATE TABLE IF NOT EXISTS dsr_requests (id TEXT PRIMARY KEY, received_at TEXT NOT NULL, request_type TEXT NOT NULL CHECK(request_type IN ('access','copy','correction','deletion','withdrawal')), channel TEXT NOT NULL CHECK(channel IN ('email','phone','in_person','letter','whatsapp')), requester_ref TEXT NOT NULL, identity_verified INTEGER NOT NULL DEFAULT 0, due_at TEXT NOT NULL, extended INTEGER NOT NULL DEFAULT 0, extension_reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK(status IN ('open','completed','refused')), closed_at TEXT, notes TEXT NOT NULL DEFAULT '')",
+                'CREATE TABLE IF NOT EXISTS visit_history (day TEXT PRIMARY KEY, total INTEGER NOT NULL)',
             ]:
                 self.run(c, sql)
             if 'subject' not in [row['name'] for row in self.run(c, 'PRAGMA table_info(consultations)')]:
@@ -229,6 +230,16 @@ class Store:
         with self.connection() as c:
             return not self.run(c,"SELECT 1 FROM security_events WHERE category='retention_run' AND created_at>=?",(cutoff,)).fetchone()
 
+    @staticmethod
+    def _archive_visits(c, cutoff):
+        # Same transaction as expiry. A rolling cutoff can split a Riyadh day.
+        c.execute("""INSERT INTO visit_history(day,total)
+                     SELECT date(substr(created_at,1,19),'+3 hours') AS day, COUNT(*)
+                     FROM visits WHERE created_at<? GROUP BY day
+                     ON CONFLICT(day) DO UPDATE SET total=total+excluded.total""", (cutoff,))
+        c.execute('DELETE FROM visits WHERE created_at<?', (cutoff,))
+        c.execute("DELETE FROM consents WHERE purpose='analytics' AND created_at<?", (cutoff,))
+
     def purge_expired(self, policy):
         if not policy.approved:
             # A separate analytics approval must never expire other office records.
@@ -237,8 +248,7 @@ class Store:
                 if not config:
                     return False
                 cutoff = (datetime.now(timezone.utc)-timedelta(days=config['days'])).isoformat()
-                c.execute('DELETE FROM visits WHERE created_at<?', (cutoff,))
-                c.execute("DELETE FROM consents WHERE purpose='analytics' AND created_at<?", (cutoff,))
+                self._archive_visits(c, cutoff)
             self.security_event('retention_run')
             return True
         timestamp=datetime.now(timezone.utc)
@@ -248,8 +258,7 @@ class Store:
             self.run(c,'DELETE FROM attachments WHERE consultation_id IN (SELECT id FROM consultations WHERE created_at<?)',(cutoff(policy.requests_days),))
             self.run(c,'DELETE FROM consents WHERE request_id IN (SELECT id FROM consultations WHERE created_at<?)',(cutoff(policy.requests_days),))
             self.run(c,'DELETE FROM consultations WHERE created_at<?',(cutoff(policy.requests_days),))
-            self.run(c,'DELETE FROM visits WHERE created_at<?',(cutoff(policy.analytics_days),))
-            self.run(c,"DELETE FROM consents WHERE purpose='analytics' AND created_at<?",(cutoff(policy.analytics_days),))
+            self._archive_visits(c, cutoff(policy.analytics_days))
             self.run(c,'DELETE FROM security_events WHERE created_at<?',(cutoff(policy.security_days),))
             self.run(c,'DELETE FROM security_alerts WHERE created_at<?',(cutoff(policy.security_days),))
             self.run(c,'DELETE FROM login_attempts WHERE created_at<?',(cutoff(1),))
@@ -414,7 +423,11 @@ class Store:
                                   COUNT(*) AS n FROM visits WHERE created_at>=? AND created_at<?
                                   GROUP BY day ORDER BY day""", bounds)
             counts = {r['day']:r['n'] for r in daily}
-            browsers = c.execute('SELECT COUNT(DISTINCT visitor_hash) FROM visits WHERE created_at>=? AND created_at<?',
+            history = c.execute("SELECT day,total FROM visit_history WHERE day BETWEEN ? AND ?",
+                                (start.isoformat(),end.isoformat())).fetchall()
+            for row in history:
+                counts[row['day']] = counts.get(row['day'], 0) + row['total']
+            browsers = None if history else c.execute('SELECT COUNT(DISTINCT visitor_hash) FROM visits WHERE created_at>=? AND created_at<?',
                                  bounds).fetchone()[0]
             today_count = c.execute('SELECT COUNT(*) FROM visits WHERE created_at>=? AND created_at<?',
                                     (boundary(today),boundary(today+timedelta(days=1)))).fetchone()[0]
@@ -459,9 +472,9 @@ class Store:
                       (received + timedelta(days=30)).isoformat(), text(notes, 2000)))
         return ident
 
-    def dsr_requests(self, limit=100):
+    def dsr_requests(self, limit=100, offset=0):
         with self.connection() as c:
-            return [dict(row) for row in self.run(c, "SELECT * FROM dsr_requests ORDER BY status='open' DESC, due_at ASC LIMIT ?", (int(limit),))]
+            return [dict(row) for row in self.run(c, "SELECT * FROM dsr_requests ORDER BY status='open' DESC, due_at ASC, id LIMIT ? OFFSET ?", (int(limit),int(offset)))]
 
     def update_dsr(self, ident, status, identity_verified, notes, extend_reason=''):
         if status not in ('open', 'completed', 'refused') or type(identity_verified) is not bool:

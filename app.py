@@ -26,8 +26,8 @@ def storage(schema_version):
     return Store(path=str(ROOT / 'data/preview.sqlite3'))
 
 try:
-    # Invalidate pre-upgrade Streamlit handles so Store initializes analytics_control.
-    store = storage(schema_version="analytics-control-v1")
+    # Invalidate pre-upgrade Streamlit handles so Store initializes visit_history.
+    store = storage(schema_version="preview-history-v2")
     policy = PrivacyConfig.load(secret)
     if store.maintenance_due():
         store.purge_expired(policy)

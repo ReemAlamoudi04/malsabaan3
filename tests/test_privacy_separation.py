@@ -42,6 +42,26 @@ class SeparationTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT count(*) FROM consents").fetchone()[0], 0)
             self.assertEqual(c.execute("SELECT count(*) FROM security_events WHERE id='keep'").fetchone()[0], 1)
 
+    def test_history_survives_both_expiry_paths(self):
+        from datetime import date
+        day = date(2020, 1, 2)
+        config = PrivacyConfig()
+        self.store.set_analytics(config, True)
+        for n in (1, 2):
+            self.store.visit(visit(TOKEN_C), 'salt')
+            with self.store.connection() as c:
+                c.execute("UPDATE visits SET created_at='2020-01-01T21:00:00+00:00'")
+            policy = replace(config, approved=n == 2)
+            self.store.purge_expired(policy)
+            self.store.purge_expired(policy)
+            report = self.store.visit_report(day, day)
+            self.assertEqual(report['daily'], {day.isoformat(): n})
+            self.assertIsNone(report['visitors'])
+        self.store.visit(visit(TOKEN_C), 'salt')
+        report = self.store.visit_report(day, datetime.now(timezone.utc).date()+timedelta(days=1))
+        self.assertEqual(report['visits'], 3)
+        self.assertIsNone(report['visitors'])
+
     def test_date_range_riyadh_and_distinct_browsers(self):
         from datetime import date
         start = date(2026, 10, 1)
