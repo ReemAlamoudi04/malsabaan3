@@ -201,57 +201,118 @@ def records(title, headings, rows):
     )
 
 
-def show_visits(metrics, tr):
-    summary(
-        [
-            (tr("Visits today", "زيارات اليوم"), metrics["today"]),
-            (tr("Total visits", "إجمالي الزيارات"), metrics["visits"]),
-            (tr("Unique browsers", "متصفحات فريدة"), metrics["visitors"]),
-        ]
-    )
-    days = st.radio(
-        tr("Period", "الفترة"),
-        [7, 30],
-        horizontal=True,
-        format_func=lambda n: tr(f"Last {n} days", f"آخر {n} أيام" if n == 7 else "آخر 30 يومًا"),
-    )
-    today = datetime.now(RIYADH).date()
-    counts = {row["day"]: row["visits"] for row in metrics["daily"]}
-    dates = [today - timedelta(days=i) for i in reversed(range(days))]
-    values = [counts.get(day.isoformat(), 0) for day in dates]
-    section(
-        tr("Daily visits", "الزيارات اليومية"),
-        tr(
-            f"{sum(values):,} visits in the selected period · Riyadh time",
-            f"مجموع الزيارات في الفترة المحددة {sum(values):,} · بتوقيت الرياض",
-        ),
-    )
-    if not sum(values):
-        empty(tr("No visits recorded", "لا توجد زيارات مسجّلة"), tr("Try another period.", "جرّب فترة أخرى."))
+def show_visits(store, policy, tr):
+    enabled = store.analytics_enabled(policy)
+    if enabled:
+        st.success(tr("Recording visits from consenting browsers.", "تسجيل الزيارات مفعّل للمتصفحات الموافقة فقط."))
     else:
-        bars = []
-        for i, (day, n) in enumerate(zip(dates, values)):
-            tick = day.strftime("%d/%m") if days == 7 or i in (0, 7, 14, 21, 29) else ""
-            bars.append(
-                f'<div title="{day.isoformat()} · {n}"><span style="height:{100 * n / max(values):.3f}%">'
-                f"<b>{n if days == 7 or n == max(values) else ''}</b></span><small>{tick}</small></div>"
+        st.info(
+            tr(
+                "Recording is off. New visits will not be counted.",
+                "تسجيل الزيارات متوقف. الزيارات الجديدة لا تُحتسب حاليًا.",
             )
-        st.markdown(
-            f'<div class="bars days-{days}" dir="ltr" aria-hidden="true">{"".join(bars)}</div>',
-            unsafe_allow_html=True,
         )
-        with st.expander(tr("Daily totals", "الأعداد حسب التاريخ")):
-            records(
-                tr("Visits", "الزيارات"),
-                [tr("Date", "التاريخ"), tr("Visits", "الزيارات")],
-                [(day.isoformat(), str(n)) for day, n in reversed(list(zip(dates, values)))],
+    with st.expander(tr("Manage visit recording", "إدارة تسجيل الزيارات")):
+        st.caption(
+            tr(
+                f"Hosting · {policy.provider} · {policy.country}. Analytics and consent retention · {policy.analytics_days} days. This setting does not change consultation intake.",
+                f"الاستضافة · {policy.provider} · {policy.country}. مدة الاحتفاظ بالإحصاءات والموافقات {policy.analytics_days} يومًا. تغيير هذا الخيار لا يؤثر على استقبال الاستشارات.",
             )
+        )
+        with st.form("visit_control_" + str(enabled), clear_on_submit=True):
+            confirmed = enabled or st.checkbox(
+                tr(
+                    "I reviewed the hosting and retention details and approve analytics for consenting visitors.",
+                    "راجعت الاستضافة ومدة الاحتفاظ وأعتمد تسجيل الزيارات لمن يوافق على الإحصاءات.",
+                )
+            )
+            if st.form_submit_button(
+                tr("Pause recording", "إيقاف التسجيل") if enabled else tr("Enable recording", "تفعيل التسجيل")
+            ):
+                if confirmed:
+                    store.set_analytics(policy, not enabled)
+                    st.rerun()
+                else:
+                    st.error(tr("Review and confirm before enabling.", "راجِع الإعدادات وأكّد الموافقة قبل التفعيل."))
+
+    today = datetime.now(RIYADH).date()
+    options = [tr("Last 7 days", "آخر 7 أيام"), tr("Last 30 days", "آخر 30 يومًا"), tr("Custom dates", "فترة مخصّصة")]
+    period = st.radio(tr("Period", "الفترة"), options, horizontal=True, key="visit_period")
+    if period == options[2]:
+        left, right = st.columns(2)
+        start = left.date_input(
+            tr("From", "من تاريخ"), today - timedelta(days=6), max_value=today, format="DD/MM/YYYY", key="visit_start"
+        )
+        end = right.date_input(
+            tr("Through", "إلى تاريخ"), today, max_value=today, format="DD/MM/YYYY", key="visit_end"
+        )
+        if not start or not end or end < start:
+            st.error(
+                tr("Choose an end date on or after the start date.", "اختَر تاريخ نهاية يساوي تاريخ البداية أو يليه.")
+            )
+            return
+    else:
+        start = today - timedelta(days=6 if period == options[0] else 29)
+        end = today
+    data = store.visit_report(start, end)
+    days = (end - start).days + 1
+    span = f"{start:%d/%m/%Y} – {end:%d/%m/%Y}"
     st.caption(
         tr(
-            "Counts include consenting browsers only. Each new tab counts as a visit. Private browsing and multiple devices may count one person more than once. Admin sessions are excluded.",
-            "تشمل الإحصاءات المتصفحات الموافقة فقط. كل تبويب جديد يُحسب زيارة. قد يُحسب الشخص أكثر من مرة عند استخدام التصفح الخاص أو أجهزة مختلفة. لا تُحتسب جلسات الإدارة.",
+            f"{span} · Both dates included, Riyadh time",
+            f"من {start:%d/%m/%Y} إلى {end:%d/%m/%Y} شاملًا اليومين بتوقيت الرياض",
         )
     )
+    summary(
+        [
+            (tr("Visits in period", "زيارات الفترة"), data["visits"]),
+            (tr("Distinct browsers", "متصفحات مختلفة"), data["visitors"]),
+            (tr("Visits today", "زيارات اليوم"), data["today"]),
+        ]
+    )
+    st.caption(
+        tr(
+            "Two new tabs in one browser usually count as two visits and one browser. Reloading the same tab does not add a visit. Admin pages are excluded.",
+            "فتح الموقع في تبويبين جديدين من المتصفح نفسه يُحسب عادةً زيارتين ومتصفحًا واحدًا. تحديث التبويب نفسه لا يزيد العدد. صفحات الإدارة مستثناة.",
+        )
+    )
+    if not data["visits"]:
+        empty(
+            tr("No visits recorded for this period", "لا توجد زيارات مسجّلة في هذه الفترة"),
+            tr("Only retained data is shown.", "تظهر البيانات المحفوظة فقط. لا تُسترجع زيارات ما قبل التفعيل."),
+        )
+        return
+
+    # At most 30 buckets for wide ranges, with the complete daily breakdown below.
+    width = ceil(days / 30)
+    dates = [start + timedelta(days=i) for i in range(days)]
+    values = [data["daily"].get(day.isoformat(), 0) for day in dates]
+    totals = [sum(values[i : i + width]) for i in range(0, days, width)]
+    section(
+        tr("Daily visits", "الزيارات اليومية") if width == 1 else tr("Visits by period", "الزيارات حسب الفترة"),
+        "" if width == 1 else tr(f"Each bar covers up to {width} days.", f"كل عمود يمثل فترة تصل إلى {width} يومًا."),
+    )
+    ticks = {round(i * (len(totals) - 1) / 4) for i in range(5)}
+    bars = []
+    for i, n in enumerate(totals):
+        first = dates[i * width]
+        last = dates[min((i + 1) * width, days) - 1]
+        tick = first.strftime("%d/%m" if days <= 366 else "%m/%y") if len(totals) <= 7 or i in ticks else ""
+        title = first.isoformat() if first == last else f"{first} – {last}"
+        bars.append(
+            f'<div title="{title} · {n}"><span style="height:{100 * n / max(totals):.3f}%">'
+            f"<b>{n if len(totals) <= 7 else ''}</b></span><small>{tick}</small></div>"
+        )
+    st.markdown(
+        f'<div class="bars days-{7 if len(totals) <= 7 else 30}" dir="ltr" aria-hidden="true">{"".join(bars)}</div>',
+        unsafe_allow_html=True,
+    )
+    with st.expander(tr("Daily totals", "الأعداد حسب التاريخ")):
+        records(
+            tr("Visits", "الزيارات"),
+            [tr("Date", "التاريخ"), tr("Visits", "الزيارات")],
+            [(day.isoformat(), str(n)) for day, n in reversed(list(zip(dates, values)))],
+        )
 
 
 def security_tables(store, tr):
@@ -387,7 +448,7 @@ def dashboard(store, password, default_phone, get_secret, language, tr, logo_dat
         elif active == "privacy":
             show_dsr(store, tr)
         elif active == "visits":
-            show_visits(store.metrics(), tr)
+            show_visits(store, policy, tr)
         elif active == "settings":
             show_settings(store, default_phone, tr)
         else:
@@ -552,12 +613,17 @@ def show_settings(store, default_phone, tr):
         tr("Saved changes appear when the website reloads.", "تظهر التغييرات المحفوظة عند إعادة تحميل الموقع.")
     )
     with st.form("office_settings"):
-        # app.py pins the public number. Preserve any stored override without promising it is live.
-        phone = settings["whatsapp"]
-        st.text_input(
-            tr("Public WhatsApp number · managed on the server", "رقم واتساب على الموقع · يُعدّل من الخادم"),
-            value=default_phone,
-            disabled=True,
+        phone = st.text_input(
+            tr("Website WhatsApp and phone number", "رقم واتساب والاتصال على الموقع"),
+            value=settings["whatsapp"],
+            max_chars=25,
+            placeholder="9665XXXXXXXX",
+        )
+        st.caption(
+            tr(
+                "Include the country code, or enter a Saudi mobile starting with 05.",
+                "أدخل الرقم مع رمز الدولة، أو رقم جوال سعودي يبدأ بـ 05.",
+            )
         )
         ar, en = st.columns(2)
         address_ar = ar.text_input(
@@ -642,8 +708,8 @@ def show_security(store, password, get_secret, tr, policy, alert_delivery_ready)
     if not policy.approved:
         st.warning(
             tr(
-                "Privacy configuration is unapproved. New public data collection is disabled. Approve retention and hosting disclosures in deployment settings.",
-                "إعدادات الخصوصية غير معتمدة. جمع البيانات العامة الجديدة معطّل إلى حين اعتماد مدد الاحتفاظ والإفصاح عن الاستضافة.",
+                "Consultation intake is paused. Manage visit recording in Visits.",
+                "استقبال الاستشارات متوقف. يمكنك إدارة تسجيل الزيارات من قسم الزيارات.",
             )
         )
     security_tables(store, tr)
@@ -756,6 +822,12 @@ def show_dsr(store, tr):
         tr(
             "Up to 100 requests, open first. Verify identity before sharing or deleting data.",
             "الإحصاءات لأول 100 طلب مع عرض المفتوحة أولًا. تحقّق من الهوية قبل مشاركة البيانات أو حذفها.",
+        )
+    )
+    st.caption(
+        tr(
+            "Log a request to access, copy, correct or erase personal data, or withdraw consent. Logging alone does not carry it out.",
+            "سجّل هنا طلب شخص للاطلاع على بياناته أو نسخها أو تصحيحها أو حذفها أو سحب موافقته. التسجيل للمتابعة فقط ولا ينفّذ الطلب تلقائيًا.",
         )
     )
     with st.expander(tr("Log a privacy request", "تسجيل طلب خصوصية جديد"), expanded=not rows):
