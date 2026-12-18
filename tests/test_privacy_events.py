@@ -50,6 +50,19 @@ with patch('storage.Store',lambda **kwargs:store),patch('streamlit.components.v1
             self.assertTrue(app.session_state['receipt']['ok'])
             self.assertEqual(store.requests(),[])
 
+    def test_privacy_request_requires_approval(self):
+        import uuid
+        for approved in (False,True):
+            with tempfile.TemporaryDirectory() as folder:
+                app,store=self.harness(folder,approved)
+                app.session_state['test_payload']=dict(kind='privacy_request',id=str(uuid.uuid4()),
+                    request_type='access',name='Test customer',mobile='0551234567',acknowledged=True,
+                    policy_version=event()['policy_version'])
+                app.run()
+                self.assertFalse(app.exception)
+                self.assertEqual(app.session_state['receipt']['ok'],approved)
+                self.assertEqual(len(store.dsr_requests()),int(approved))
+
     def test_new_document_upload_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             app,store=self.harness(folder,True)

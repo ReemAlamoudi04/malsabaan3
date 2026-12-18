@@ -43,6 +43,26 @@ class SeparationTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT count(*) FROM consents").fetchone()[0], 0)
             self.assertEqual(c.execute("SELECT count(*) FROM security_events WHERE id='keep'").fetchone()[0], 1)
 
+    def test_history_survives_both_expiry_paths(self):
+        from datetime import date
+        day = date(2020, 1, 2)
+        config = PrivacyConfig()
+        self.store.set_analytics(config, True)
+        for n in (1, 2):
+            self.store.visit(visit(TOKEN_C), 'salt')
+            with self.store.connection() as c:
+                c.execute("UPDATE visits SET created_at='2020-01-01T21:00:00+00:00'")
+            policy = replace(config, approved=n == 2)
+            self.store.purge_expired(policy)
+            self.store.purge_expired(policy)
+            report = self.store.visit_report(day, day)
+            self.assertEqual(report['daily'], {day.isoformat(): n})
+            self.assertIsNone(report['visitors'])
+        self.store.visit(visit(TOKEN_C), 'salt')
+        report = self.store.visit_report(day, datetime.now(timezone.utc).date()+timedelta(days=1))
+        self.assertEqual(report['visits'], 3)
+        self.assertIsNone(report['visitors'])
+
     def test_date_range_riyadh_and_distinct_browsers(self):
         from datetime import date
         start = date(2026, 10, 1)
@@ -104,6 +124,33 @@ class DSRTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.store=TestStore(str(Path(self.tmp.name)/'db.sqlite3'))
+
+    def test_website_upgrade_and_encrypted_request(self):
+        legacy = self.store.add_dsr('copy','phone','Old customer')
+        with self.store.connection() as c:
+            ddl = c.execute("SELECT sql FROM sqlite_master WHERE name='dsr_requests'").fetchone()[0]
+            c.execute('ALTER TABLE dsr_requests RENAME TO previous')
+            c.execute(ddl.replace(",'website'", ""))
+            c.execute("INSERT INTO dsr_requests SELECT * FROM previous")
+            c.execute("DROP TABLE previous")
+        self.store.initialize()
+        payload = dict(id=str(uuid.uuid4()),request_type='deletion',name='Website person',mobile='0551112223',
+                       details='Original message',policy_version=POLICY_VERSION,acknowledged=True)
+        for change in (dict(mobile='1'),dict(name=' '),dict(request_type='other'),dict(acknowledged=False),
+                       dict(policy_version='old'),dict(details='a'*1001)):
+            with self.assertRaises(ValueError):
+                self.store.submit_dsr(dict(payload,**change))
+        ident = self.store.submit_dsr(payload)
+        rows = {r['id']:r for r in self.store.dsr_requests()}
+        self.assertEqual(rows[legacy]['requester_ref'],'Old customer')
+        row = rows[ident]
+        self.assertEqual((row['channel'],row['status'],row['identity_verified']),('website','open',0))
+        self.assertEqual(row['mobile'],payload['mobile'])
+        self.store.update_dsr(ident,'open',False,'Staff notes')
+        self.assertEqual(self.store.dsr_requests(1,1)[0]['details'],payload['details'])
+        raw = Path(self.store.path).read_bytes()
+        for key in ('name','mobile','details'):
+            self.assertNotIn(payload[key].encode(),raw)
 
     def test_deadline_is_30_days_and_extension_60(self):
         ident=self.store.add_dsr('access','phone','Test person')

@@ -116,8 +116,8 @@ h3:has(.xp-btn[aria-expanded=true])+.xp-panel{grid-template-rows:1fr;visibility:
 .care p{margin:0 auto 18px;max-width:58ch;font-size:17px;line-height:1.9;color:var(--bone)}
 
 /* Consultation page: an introduction that stays beside the form. */
-#consult{padding-block:44px 52px;background:var(--bone-dim);color:var(--ink)}
-#consult>.wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:0 8vw;align-items:start}
+#consult,#manage-data .form-band{padding-block:44px 52px;background:var(--bone-dim);color:var(--ink)}
+#consult>.wrap,#manage-data .form-band>.wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:0 8vw;align-items:start}
 .consult-intro{position:sticky;top:calc(var(--hdr-h) - var(--hdr-fold) + 36px)}
 .consult-intro .h-sec{margin:0 0 20px;font-size:clamp(32px,3.6vw,50px);line-height:1.4;max-width:15ch}
 :root[lang=en] .consult-intro .h-sec{line-height:1.12}
@@ -179,7 +179,7 @@ h3:has(.xp-btn[aria-expanded=true])+.xp-panel{grid-template-rows:1fr;visibility:
   .band{padding-block:40px}
   #vision,#about,#expertise{padding-block:32px}
   .vm-grid{grid-template-columns:1fr;gap:10px}.vm-box{padding:16px 18px}
-  #consult{padding-block:32px 40px}#consult>.wrap{grid-template-columns:1fr;gap:30px}.consult-intro{position:static}.consult-intro .h-sec{max-width:none}
+  #consult,#manage-data .form-band{padding-block:32px 40px}#consult>.wrap,#manage-data .form-band>.wrap{grid-template-columns:1fr;gap:30px}.consult-intro{position:static}.consult-intro .h-sec{max-width:none}
   .closing{padding-block:36px 32px}.closing-line{padding-bottom:24px}
   .menu-top{min-height:84px}.menu-body{gap:32px}.menu-links a{font-size:32px;padding-block:16px}.menu-tools{gap:18px}.menu-close{font-size:16px}.menu-visual img{height:320px}.form-foot .btn{width:auto!important}
 }
@@ -246,3 +246,9 @@ html{overflow:visible}
 #privacyCookieSettings{margin-top:28px}
 .privacy-home{display:inline-block;padding:14px;margin-inline-start:12px;text-decoration:underline}
 #cookiePrivacy{font-weight:600;display:inline-block}
+
+#manage-data [hidden],#manage-data[hidden]{display:none}
+#manage-data select{background-color:var(--bone);color:var(--ink);border-color:#9caebf;min-height:52px;padding-inline-end:40px}
+#manage-data select:focus{border-color:var(--ink)}
+#manage-data .privacy-home{text-decoration:underline;text-underline-offset:5px}
+#dsrStatus{overflow-wrap:anywhere;border-inline-start:3px solid var(--brass)}

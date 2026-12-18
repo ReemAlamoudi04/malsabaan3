@@ -27,8 +27,8 @@ def storage(schema_version):
     return Store(path=str(ROOT / 'data/preview.sqlite3'), encryption_key=secret('DATA_ENCRYPTION_KEY'))
 
 try:
-    # Invalidate pre-upgrade Streamlit handles so Store initializes analytics_control.
-    store = storage(schema_version="analytics-control-v1")
+    # Invalidate pre-upgrade Streamlit handles so Store migrates the privacy request log.
+    store = storage(schema_version="website-dsr-v3")
     policy = PrivacyConfig.load(secret)
     if store.maintenance_due():
         store.purge_expired(policy)
@@ -80,7 +80,7 @@ if isinstance(event, dict) and event.get('id') != st.session_state.get('last_eve
     try:
         if event.get('kind') in ('visit','consent') and not analytics_enabled:
             raise ValueError('Visit recording is disabled.')
-        if event.get('kind') == 'request' and not policy.approved:
+        if event.get('kind') in ('request', 'privacy_request') and not policy.approved:
             raise ValueError('Privacy configuration must be approved before collection.')
         if event.get('kind') == 'delete_data':
             if event.get('confirmed') is not True:
@@ -90,13 +90,16 @@ if isinstance(event, dict) and event.get('id') != st.session_state.get('last_eve
             store.record_consent(event.get('owner_token'),'analytics',event.get('decision'),event.get('policy_version'),ident=event['id'])
         elif event.get('kind') == 'visit':
             store.visit(event, secret('ANALYTICS_SALT', 'alsabaan-demo-anonymous-counts'))
-        elif event.get('kind') == 'request':
+        elif event.get('kind') in ('request', 'privacy_request'):
             if event.get('attachments'):
                 raise ValueError('New document uploads are not accepted.')
             recent = [t for t in st.session_state.get('request_times', []) if time.time()-t < 600]
             if len(recent) >= 20:
                 raise ValueError('Too many requests; please try again later.')
-            store.request(event, recipient_id)
+            if event['kind'] == 'privacy_request':
+                store.submit_dsr(event)
+            else:
+                store.request(event, recipient_id)
             st.session_state.request_times = recent + [time.time()]
         else:
             raise ValueError('Unsupported event')

@@ -84,6 +84,21 @@ PRIVACY_CONFIGURATION_APPROVED="true"
           for(let i=0;enquiryBusy&&i<100;i++)await new Promise(r=>setTimeout(r,50));
           if(!document.querySelector('#requestStatus a'))throw Error(document.querySelector('#requestStatus').textContent);
         }''')
+        page.set_viewport_size({'width':390,'height':844})
+        site.locator('#requestStatus .status-dismiss').click()
+        if site.locator('#cookieReject').is_visible():
+            site.locator('#cookieReject').click()
+        site.locator('.ftr-legal a[href="#manage-data"]').click()
+        site.locator('#dsrType').select_option('deletion')
+        site.locator('#dsrName').fill('Privacy Test')
+        site.locator('#dsrMobile').fill('٠٥٥١٢٣٤٥٦٨')
+        site.locator('#dsrDetails').fill('Privacy sample message')
+        site.locator('#dsrAck').check()
+        assert site.locator('#manage-data').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        site.locator('#dsrSend').click()
+        site.locator('#dsrStatus').wait_for()
+        assert not site.locator('#dsrName').input_value(),site.locator('#dsrStatus').text_content()
+        page.set_viewport_size({'width':1280,'height':850})
         page.goto(url+'/?admin=1&admin_lang=en')
         field = page.locator('input[type=password]').first
         field.fill('only-for-local-test')
@@ -122,6 +137,10 @@ PRIVACY_CONFIGURATION_APPROVED="true"
         for key in ['privacy','visits','settings','security','inbox']:
             page.locator('.st-key-go_'+key+' button').click()
             page.locator('.st-key-go_'+key+' button[kind=primary]').wait_for()
+            if key == 'privacy':
+                page.get_by_text('Mobile · 0551234568').wait_for()
+                page.get_by_text('Requester message · Privacy sample message').wait_for()
+                assert not page.get_by_text('Log a privacy request').count()
             assert page.locator('.st-key-navigation').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
         reader.locator('#file').wait_for()
         page.locator('.st-key-admin_signout button').click()

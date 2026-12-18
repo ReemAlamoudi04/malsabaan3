@@ -149,7 +149,7 @@ def page_header(title, subtitle, tr):
 
 
 def summary(items, closure=None):
-    tiles = "".join(f"<div><dt>{escape(label)}</dt><dd>{number:,}</dd></div>" for label, number in items)
+    tiles = "".join(f"<div><dt>{escape(label)}</dt><dd>{format(number, ',') if number is not None else '—'}</dd></div>" for label, number in items)
     if closure:
         label, done, total = closure
         rate = round(done * 100 / total) if total else None
@@ -215,8 +215,8 @@ def show_visits(store, policy, tr):
     with st.expander(tr("Manage visit recording", "إدارة تسجيل الزيارات")):
         st.caption(
             tr(
-                f"Hosting · {policy.provider} · {policy.country}. Analytics and consent retention · {policy.analytics_days} days. This setting does not change consultation intake.",
-                f"الاستضافة · {policy.provider} · {policy.country}. مدة الاحتفاظ بالإحصاءات والموافقات {policy.analytics_days} يومًا. تغيير هذا الخيار لا يؤثر على استقبال الاستشارات.",
+                f"Hosting · {policy.provider} · {policy.country}. Visit records and consent expire after {policy.analytics_days} days. Daily totals are kept indefinitely. This setting does not change consultation intake.",
+                f"الاستضافة · {policy.provider} · {policy.country}. تُحفظ تفاصيل الزيارات والموافقات {policy.analytics_days} يومًا، وتبقى الأعداد اليومية دون حد زمني. تغيير هذا الخيار لا يؤثر على استقبال الاستشارات.",
             )
         )
         with st.form("visit_control_" + str(enabled), clear_on_submit=True):
@@ -276,6 +276,11 @@ def show_visits(store, policy, tr):
             "فتح الموقع في تبويبين جديدين من المتصفح نفسه يُحسب عادةً زيارتين ومتصفحًا واحدًا. تحديث التبويب نفسه لا يزيد العدد. صفحات الإدارة مستثناة.",
         )
     )
+    if data["visitors"] is None:
+        st.caption(tr(
+            "This period includes archived totals. Distinct browsers cannot be counted across the full period.",
+            "تشمل الفترة أيامًا محفوظة كأعداد فقط، لذلك لا يمكن حساب عدد المتصفحات المختلفة للفترة كاملة.",
+        ))
     if not data["visits"]:
         empty(
             tr("No visits recorded for this period", "لا توجد زيارات مسجّلة في هذه الفترة"),
@@ -307,6 +312,9 @@ def show_visits(store, policy, tr):
         f'<div class="bars days-{7 if len(totals) <= 7 else 30}" dir="ltr" aria-hidden="true">{"".join(bars)}</div>',
         unsafe_allow_html=True,
     )
+    csv = "date_riyadh,visits\n" + "".join(f"{day},{n}\n" for day, n in zip(dates, values))
+    st.download_button(tr("Download daily totals (CSV)", "تحميل الأعداد اليومية (CSV)"),
+                       csv, file_name=f"visits-{start}-{end}.csv", mime="text/csv")
     with st.expander(tr("Daily totals", "الأعداد حسب التاريخ")):
         records(
             tr("Visits", "الزيارات"),
@@ -789,6 +797,7 @@ def show_dsr(store, tr):
         "withdrawal": tr("Withdraw consent", "سحب الموافقة"),
     }
     channels = {
+        "website": tr("Website", "الموقع الإلكتروني"),
         "email": tr("Email", "بريد إلكتروني"),
         "phone": tr("Phone", "هاتف"),
         "in_person": tr("In person", "حضوريًا"),
@@ -800,9 +809,13 @@ def show_dsr(store, tr):
         "completed": tr("Completed", "مكتمل"),
         "refused": tr("Refused (with reason)", "مرفوض (مع السبب)"),
     }
-    if st.session_state.pop("dsr_saved", False):
-        st.success(tr("Request logged.", "تم تسجيل الطلب."))
-    rows = store.dsr_requests()
+    page = st.session_state.get("dsr_page", 0)
+    rows = store.dsr_requests(101, page * 100)
+    if page and not rows:
+        st.session_state.dsr_page = 0
+        st.rerun()
+    more = len(rows) > 100
+    rows = rows[:100]
     now = datetime.now(timezone.utc)
 
     def days_left(r):
@@ -818,47 +831,18 @@ def show_dsr(store, tr):
             (tr("Completed", "مكتملة"), sum(r["status"] == "completed" for r in rows)),
         ]
     )
-    st.caption(
-        tr(
-            "Up to 100 requests, open first. Verify identity before sharing or deleting data.",
-            "الإحصاءات لأول 100 طلب مع عرض المفتوحة أولًا. تحقّق من الهوية قبل مشاركة البيانات أو حذفها.",
-        )
-    )
-    st.caption(
-        tr(
-            "Log a request to access, copy, correct or erase personal data, or withdraw consent. Logging alone does not carry it out.",
-            "سجّل هنا طلب شخص للاطلاع على بياناته أو نسخها أو تصحيحها أو حذفها أو سحب موافقته. التسجيل للمتابعة فقط ولا ينفّذ الطلب تلقائيًا.",
-        )
-    )
-    with st.expander(tr("Log a privacy request", "تسجيل طلب خصوصية جديد"), expanded=not rows):
-        st.caption(
-            tr(
-                "Record all channels. Respond within 30 days. To extend once, communicate the reason before the first deadline.",
-                "سجّل الطلبات الواردة عبر جميع القنوات. مهلة الرد 30 يومًا، ويمكن تمديدها مرة واحدة 30 يومًا بعد إبلاغ مقدم الطلب بالسبب قبل انتهاء المهلة.",
-            )
-        )
-        with st.form("dsr_new", clear_on_submit=True):
-            a, b = st.columns(2)
-            kind = a.selectbox(tr("Request type", "نوع الطلب"), list(types), format_func=types.get)
-            channel = b.selectbox(tr("Received via", "وسيلة الاستلام"), list(channels), format_func=channels.get)
-            ref = st.text_input(
-                tr(
-                    "Requester reference (name or consultation ID only)",
-                    "مرجع مقدم الطلب (الاسم أو رقم الاستشارة فقط)",
-                ),
-                max_chars=120,
-            )
-            notes = st.text_area(
-                tr("Notes (no ID numbers or case details)", "ملاحظات (دون أرقام هوية أو تفاصيل القضية)"),
-                max_chars=2000,
-            )
-            if st.form_submit_button(tr("Log request", "تسجيل الطلب")):
-                try:
-                    store.add_dsr(kind, channel, ref, notes)
-                    st.session_state.dsr_saved = True
-                    st.rerun()
-                except ValueError:
-                    st.error(tr("Enter the requester reference.", "أدخل مرجع مقدم الطلب."))
+    st.caption(tr(
+        "Requests from Manage my data appear here for review. Verify identity before taking action. Page totals reflect the current page.",
+        "تظهر هنا طلبات «إدارة بياناتي» للمراجعة. تحقّق من هوية مقدّم الطلب قبل التنفيذ. الأعداد تخص الصفحة الحالية.",
+    ))
+    if page or more:
+        prev, nxt = st.columns(2)
+        if prev.button(tr("Previous", "السابق"), disabled=not page):
+            st.session_state.dsr_page = page - 1
+            st.rerun()
+        if nxt.button(tr("Next", "التالي"), disabled=not more):
+            st.session_state.dsr_page = page + 1
+            st.rerun()
     if not rows:
         empty(tr("No privacy requests yet", "لا توجد طلبات خصوصية بعد"))
         return
@@ -898,6 +882,10 @@ def show_dsr(store, tr):
     st.caption(
         channels[row["channel"]] + " · " + tr("Due", "تاريخ الاستحقاق") + " " + local_time(row["due_at"], True)
     )
+    if row["channel"] == "website":
+        st.text(tr("Mobile", "رقم الجوال") + " · " + row["mobile"])
+        if row["details"]:
+            st.text(tr("Requester message", "رسالة مقدم الطلب") + " · " + row["details"])
     if row["extended"]:
         st.text(tr("Extension reason", "سبب التمديد") + " · " + row["extension_reason"])
     with st.form("dsr_edit_" + selected):
@@ -939,8 +927,8 @@ def show_dsr(store, tr):
     if row["request_type"] in ("deletion", "withdrawal"):
         st.caption(
             tr(
-                "To delete, open the Consultations tab, find the request and use “Permanently delete”. Also delete any WhatsApp chats, emails or downloaded files.",
-                "للحذف: افتح تبويب الاستشارات، وابحث عن الطلب، واستخدم «حذف هذا الطلب نهائيًا». واحذف أيضًا محادثات واتساب والرسائل والملفات المنزّلة.",
+                "To delete, open the Inbox tab, find the request and use “Permanently delete”. Also delete any WhatsApp chats, emails or downloaded files.",
+                "للحذف: افتح تبويب الطلبات، وابحث عن الطلب، واستخدم «حذف هذا الطلب نهائيًا». واحذف أيضًا محادثات واتساب والرسائل والملفات المنزّلة.",
             )
         )
 

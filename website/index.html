@@ -383,6 +383,59 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
   </section>
 
 </main>
+<main id="manage-data" hidden>
+  <section class="band form-band" aria-labelledby="dsrTitle">
+    <div class="wrap">
+      <div class="consult-intro">
+        <h1 class="h-sec" id="dsrTitle" data-i="manage"></h1>
+        <p class="lede" data-i="dsrIntro"></p>
+        <a class="privacy-home" href="#privacy" data-i="privacyLink"></a>
+      </div>
+      <div class="consult-form">
+        <h2 data-i="dsrHeading"></h2>
+        <div id="dsrPaused">
+          <p class="form-lede" data-i="dsrPaused"></p>
+          <a href="#contact" class="btn" data-i="navContact"></a>
+        </div>
+        <form id="dsrForm" hidden>
+          <p class="form-lede" data-i="dsrHelp"></p>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="dsrType" data-i="dsrType"></label>
+              <select id="dsrType" required>
+                <option value="" data-i="dsrPick"></option>
+                <option value="access" data-i="dsrAccess"></option>
+                <option value="copy" data-i="dsrCopy"></option>
+                <option value="correction" data-i="dsrCorrect"></option>
+                <option value="deletion" data-i="dsrDelete"></option>
+                <option value="withdrawal" data-i="dsrWithdraw"></option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="dsrName" data-i="fName"></label>
+              <input id="dsrName" autocomplete="name" required minlength="2" maxlength="120">
+            </div>
+            <div class="field">
+              <label for="dsrMobile" data-i="fMobile"></label>
+              <input id="dsrMobile" type="tel" dir="ltr" autocomplete="tel" required maxlength="30" placeholder="05XXXXXXXX">
+            </div>
+            <div class="field full">
+              <label for="dsrDetails" data-i="dsrDetails"></label>
+              <textarea id="dsrDetails" maxlength="1000" aria-describedby="dsrHint"></textarea>
+              <span id="dsrHint" class="file-hint" data-i="dsrHint"></span>
+            </div>
+            <div class="field full">
+              <label class="consent"><input type="checkbox" id="dsrAck" required><span data-i="dsrAck"></span></label>
+            </div>
+          </div>
+          <div class="form-foot"><button class="btn" type="submit" id="dsrSend" data-i="dsrSend"></button></div>
+        </form>
+        <p id="dsrStatus" class="form-msg" role="status" tabindex="-1" hidden></p>
+      </div>
+    </div>
+  </section>
+</main>
+
 <main id="privacyPage" hidden>
   <section class="band closing" id="privacy" aria-labelledby="privacy-title">
     <div class="wrap closing-in">
@@ -399,6 +452,7 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
           <h3 data-i="privacyChoiceH"></h3><p data-i="privacyChoiceP"></p>
           <div id="privacyFacts"></div>
 
+          <a class="btn" href="#manage-data" data-i="manage"></a>
           <button type="button" id="privacyCookieSettings" class="btn" data-i="cookieSettings"></button>
           <a href="#top" class="privacy-home" data-i="navHome"></a>
         </div>
@@ -434,7 +488,7 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
     </div>
     <div class="ftr-btm">
       <p data-i="legal"></p>
-      <p class="ftr-legal"><a href="#privacy" data-i="privacyLink"></a><span aria-hidden="true">|</span><span data-i="termsLink"></span><button type="button" id="cookieSettings" data-i="cookieSettings"></button></p>
+      <p class="ftr-legal"><a href="#manage-data" data-i="manage"></a><span aria-hidden="true">|</span><a href="#privacy" data-i="privacyLink"></a><span aria-hidden="true">|</span><span data-i="termsLink"></span><button type="button" id="cookieSettings" data-i="cookieSettings"></button></p>
     </div>
   </div>
 </footer>
@@ -530,11 +584,29 @@ ar:{
 
 
  cookieSettings:"إعدادات ملفات الارتباط",cookieTitle:"خصوصيتك وخياراتك",cookieText:"نستخدم ملفات الارتباط والتخزين المحلي لحفظ تفضيلاتك، وبموافقتك لقياس زيارات الموقع.",cookieAccept:"الموافقة على الكل",cookieReject:"رفض غير الضروري",cookieCustomize:"تخصيص",cookieEssential:"التفضيلات الضرورية: نحفظ اختيار الخصوصية واللغة في هذا المتصفح.",cookieAnalytics:"السماح بإحصاءات الزيارة",cookieDetails:"اختياري: نستخدم معرّفًا عشوائيًا مستعارًا في تخزين المتصفح لقياس الزيارات، منفصلًا عن طلبات الاستشارة ولا يرتبط باسمك. لن تبدأ الإحصاءات دون موافقتك، ويمكنك سحبها من إعدادات ملفات الارتباط في التذييل.",cookieSave:"حفظ الخيارات",
+ manage:"إدارة بياناتي",
+ dsrIntro:"يراجع المكتب طلبك ويتحقق من هويتك قبل تنفيذه. إرسال الطلب لا يحذف بياناتك تلقائيًا.",
+ dsrHeading:"طلب خصوصية",
+ dsrPaused:"الاستقبال الإلكتروني متوقف مؤقتًا. يمكنك تقديم طلبك بالتواصل مع المكتب.",
+ dsrHelp:"استخدم رقم الجوال المسجّل لدى المكتب لتسهيل التحقق من هويتك.",
+ dsrType:"نوع الطلب",
+ dsrPick:"اختر نوع الطلب",
+ dsrAccess:"الاطلاع على بياناتي",
+ dsrCopy:"الحصول على نسخة من بياناتي",
+ dsrCorrect:"تصحيح بياناتي",
+ dsrDelete:"حذف بياناتي",
+ dsrWithdraw:"سحب موافقتي",
+ dsrDetails:"تفاصيل إضافية (اختياري)",
+ dsrHint:"تجنّب كتابة أرقام الهوية أو تفاصيل القضية.",
+ dsrAck:"اطلعت على سياسة الخصوصية وأوافق على استخدام هذه المعلومات لمتابعة طلبي.",
+ dsrSend:"إرسال الطلب",
+ dsrOK:"استلم المكتب طلبك للمراجعة. رقم الطلب",
+ dsrFail:"تعذّر إرسال الطلب. راجع البيانات وحاول مرة أخرى أو تواصل مع المكتب.",
  privacyH:"سياسة الخصوصية",
  privacyDataH:"بيانات طلب الاستشارة",privacyDataP:"يجمع المكتب الاسم ورقم الجوال السعودي والبريد والخدمة والموضوع والوصف واللغة وتواريخ الطلب وحالته والملاحظات الداخلية للرد والمتابعة. قد تتضمن الطلبات القديمة مرفقات سابقة؛ النموذج الحالي لا يقبل رفع الملفات. تُحفظ بصمة مفتاح الحذف وسجلات الموافقة المؤرخة لدعم حقوق الخصوصية. الإحصاءات الاختيارية تحفظ معرّف متصفح مُجزّأ مستعارًا وتواريخ الزيارة، دون ربطها بطلبات الاستشارة. لا تُرسل رقم الهوية أو بيانات حساسة غير لازمة.",
  privacyStorageH:"ملفات الارتباط والتخزين المحلي",privacyStorageP:"نحفظ اللغة واختيار الخصوصية في متصفحك. عند السماح بالإحصاءات، يُستخدم معرّف عشوائي مستعار لحساب الزيارات والمتصفحات الفريدة. هذا المعرّف منفصل عن مفتاح طلبات الاستشارة، فلا تُربط زياراتك باسمك أو بطلبك. لا يبدأ هذا القياس قبل موافقتك.",
  privacyWhatsH:"التواصل عبر واتساب",privacyWhatsP:"عند اختيار واتساب، تستقبل خدمة Meta رسالة انتقال عامة وبيانات الاتصال التقنية؛ لا يتضمن الرابط بيانات الاستشارة أو المرفقات. الرسائل التي ترسلها لاحقًا تخضع لمعالجة Meta والمكتب وترتيبات احتفاظهما. يُسجّل الانتقال كطلب تواصل، وليس تأكيدًا لإرسال رسالة.",
- privacyChoiceH:"خياراتك والتواصل معنا",privacyChoiceP:"يمكنك تغيير موافقتك أو سحبها من إعدادات ملفات الارتباط في أي وقت. لطلب الاطلاع على بيانات استشارتك أو الحصول على نسخة منها أو تصحيحها أو حذفها، تواصل مع المكتب عبر بريد الخصوصية أو الهاتف الموضحين في قسم «جهة التحكم والتواصل». نتحقق من هويتك ونرد خلال 30 يومًا.",
+ privacyChoiceH:"خياراتك والتواصل معنا",privacyChoiceP:"يمكنك تغيير موافقتك أو سحبها من إعدادات ملفات الارتباط في أي وقت. لطلب الاطلاع على بيانات استشارتك أو الحصول على نسخة منها أو تصحيحها أو حذفها، استخدم نموذج «إدارة بياناتي» أو تواصل مع المكتب عبر بريد الخصوصية أو الهاتف الموضحين في قسم «جهة التحكم والتواصل». نحفظ اسمك وجوالك ونوع طلبك وتفاصيله الاختيارية في سجل طلبات الخصوصية للمتابعة. نتحقق من هويتك ونرد خلال 30 يومًا.",
  privacyP:"نحرص على التعامل مع بياناتك ومعلوماتك بسرية ومهنية، وفق الأنظمة والالتزامات المهنية ذات الصلة.",
  closing:"يسعدنا أن نكون شريكك في فهم حقوقك واتخاذ خطواتك القانونية بثقة.",
  footLinks:"روابط مهمة",footContact:"معلومات التواصل",rowPhone:"رقم الهاتف",rowEmail:"البريد الإلكتروني",rowAddress:"العنوان",rowSocial:"حسابات التواصل الاجتماعي",
@@ -584,11 +656,29 @@ en:{
 
 
  cookieSettings:"Cookie settings",cookieTitle:"Your privacy, your choice",cookieText:"We use cookies and browser storage to remember preferences and, with your permission, measure website visits.",cookieAccept:"Accept all",cookieReject:"Reject non-essential",cookieCustomize:"Customize",cookieEssential:"Essential preferences: your privacy choice and language are saved in this browser.",cookieAnalytics:"Allow visitor analytics",cookieDetails:"Optional: a random pseudonymous identifier in browser storage helps us count visits. It is kept separate from consultation requests and is not linked to your name. Analytics starts only with your consent. Withdraw it anytime through Cookie settings in the footer.",cookieSave:"Save preferences",
+ manage:"Manage my data",
+ dsrIntro:"The office reviews your request and verifies your identity before taking action. Submitting the form does not automatically erase data.",
+ dsrHeading:"Privacy request",
+ dsrPaused:"Online submissions are paused. Please contact the office to make your request.",
+ dsrHelp:"Use the mobile number on file with the office to help us verify your identity.",
+ dsrType:"Request type",
+ dsrPick:"Select a request type",
+ dsrAccess:"Access my data",
+ dsrCopy:"Get a copy of my data",
+ dsrCorrect:"Correct my data",
+ dsrDelete:"Delete my data",
+ dsrWithdraw:"Withdraw my consent",
+ dsrDetails:"Additional details (optional)",
+ dsrHint:"Leave out ID numbers and case details.",
+ dsrAck:"I have read the privacy policy and agree to the use of this information to process my request.",
+ dsrSend:"Send request",
+ dsrOK:"Your request was received for review. Reference",
+ dsrFail:"Unable to submit. Check your details and try again or contact the office.",
  privacyH:"Privacy policy",
  privacyDataH:"Consultation information",privacyDataP:"The office collects your name, Saudi mobile number, email, selected service, subject, description, language, request timestamps/status and internal follow-up notes to respond to your enquiry. Older requests may include previously uploaded attachments and filenames; the current form does not accept uploads. Private deletion-key hashes and timestamped consent records support privacy requests. Optional analytics stores a hashed pseudonymous browser identifier and visit timestamps, not linked to consultation requests. Do not submit national IDs or unnecessary sensitive information.",
  privacyStorageH:"Cookies and browser storage",privacyStorageP:"Your language and privacy choice are stored in your browser. If you allow analytics, a random pseudonymous identifier counts visits and unique browsers. It is separate from the key used for consultation requests, so your visits are not linked to your name or request. This measurement starts only after your consent.",
  privacyWhatsH:"WhatsApp communication",privacyWhatsP:"WhatsApp (Meta) receives a generic handoff message and connection metadata when you choose to open it. The site does not include your consultation fields or attachments in that URL. Anything you subsequently send in WhatsApp is processed by Meta and the office under their own retention arrangements. A handoff click is recorded, not proof that a message was sent.",
- privacyChoiceH:"Your choices and contact",privacyChoiceP:"Change or withdraw consent anytime through Cookie settings. To request access to, a copy of, correction or deletion of your consultation information, contact the office using the privacy email or phone shown under “Controller and contact”. We verify your identity and respond within 30 days.",
+ privacyChoiceH:"Your choices and contact",privacyChoiceP:"Change or withdraw consent anytime through Cookie settings. To request access to, a copy of, correction or deletion of your consultation information, use Manage my data or contact the office using the privacy email or phone shown under “Controller and contact”. We store your name, mobile number, request type and optional message in the privacy request log for follow-up. We verify your identity and respond within 30 days.",
  privacyP:"We handle your data and information confidentially and professionally, in line with the relevant regulations and professional obligations.",
  closing:"We look forward to being your partner in understanding your rights and taking your legal steps with confidence.",
  footLinks:"Important links",footContact:"Contact information",rowPhone:"Phone number",rowEmail:"Email",rowAddress:"Address",rowSocial:"Social media accounts",
@@ -672,7 +762,7 @@ function render(){
   clearErrors();
   renderPrivacyFacts();
 }
-function updateTitle(){document.title=!$('#privacyPage').hidden?t.privacyH+' | Mohammed Al Sabaan':$('#consultation').hidden?t.title:t.consultTitle}
+function updateTitle(){document.title=!$('#manage-data').hidden?t.manage+' | Mohammed Al Sabaan':!$('#privacyPage').hidden?t.privacyH+' | Mohammed Al Sabaan':$('#consultation').hidden?t.title:t.consultTitle}
 /* ===== interactions ===== */
 $('#lang').addEventListener('click',function(){ L = L==='ar'?'en':'ar'; try{localStorage.setItem('alsabaan-language',L)}catch(e){} render(); });
 $('#xpList').addEventListener('click',function(e){
@@ -708,7 +798,8 @@ window.addEventListener('scroll',onScroll,{passive:true}); onScroll();
 var reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function showPage(hash){
   if(hash==='#contact')return false;
-  var privacy=hash==='#privacy',consult=hash==='#consultation',away=privacy||consult;
+  var privacy=hash==='#privacy',consult=hash==='#consultation',manage=hash==='#manage-data',away=privacy||consult||manage;
+  $('#manage-data').hidden=!manage;
   var changed=$('#home').hidden!==away,v=$('#heroVid');
   $('#home').hidden=away;$('#consultation').hidden=!consult;$('#privacyPage').hidden=!privacy;
   document.documentElement.classList.toggle('on-consult',away);
@@ -891,7 +982,7 @@ function renderPrivacyFacts(){
       'جميع حقول نموذج الاستشارة إلزامية: الاسم، رقم الجوال، البريد الإلكتروني، نوع الاستشارة، الموضوع، الوصف، والموافقة؛ لأننا نحتاجها لفهم طلبك والتواصل معك. إذا لم ترغب في تقديمها فلن نتمكن من استقبال طلبك عبر الموقع، ويمكنك الاتصال بالمكتب مباشرة بدلًا من ذلك. الإحصاءات اختيارية، ورفضها لا يؤثر على استخدامك للموقع.':
       'All consultation form fields are required: name, mobile number, email, consultation type, subject, description and consent, because we need them to understand your request and contact you. If you prefer not to provide them, we cannot receive your request through the website; you can call the office directly instead. Analytics is optional, and refusing it does not affect your use of the site.'],
     [ar?'الاستضافة ومكان التخزين':'Hosting and storage location',privacyPolicy.provider+' — '+privacyPolicy.country+'. '+(ar?'تُحفظ قاعدة SQLite والمرفقات داخل تخزين الخادم؛ لا يوجد تخزين سعودي مؤكد لهذا النشر.':'SQLite and attachments are on the hosting server’s local disk. This deployment is not confirmed to use Saudi storage.')],
-    [ar?'مدة الاحتفاظ':'Retention', (privacyPolicy.approved?'':(ar?'مدد مقترحة للطلبات والسجلات. راجع حالة الإحصاءات أدناه. ':'Proposed request and log periods. See analytics status below. '))+(ar?'الطلبات والمرفقات: ':'Requests and attachments: ')+privacyPolicy.requestsDays+(ar?' يومًا من الإنشاء. الإحصاءات والموافقة عليها: ':' days from creation. Analytics and its consent: ')+privacyPolicy.analyticsDays+(ar?' يومًا. سجلات الأمان: ':' days. Security logs: ')+privacyPolicy.securityDays+(ar?' يومًا. سجل طلبات الخصوصية: ':' days. Privacy request log: ')+(privacyPolicy.dsrDays||730)+(ar?' يومًا من إغلاق الطلب. يُنفذ الحذف اليومي عند تشغيل مهمة الصيانة؛ خلال توقفها تتأخر الإزالة حتى تشغيلها.':' days after the request is closed. Daily maintenance performs expiry; if it is not running, removal waits for the next run.')],
+    [ar?'مدة الاحتفاظ':'Retention', (privacyPolicy.approved?'':(ar?'مدد مقترحة للطلبات والسجلات. راجع حالة الإحصاءات أدناه. ':'Proposed request and log periods. See analytics status below. '))+(ar?'الطلبات والمرفقات: ':'Requests and attachments: ')+privacyPolicy.requestsDays+(ar?' يومًا من الإنشاء. تفاصيل الزيارات والموافقة عليها: ':' days from creation. Visit records and consent: ')+privacyPolicy.analyticsDays+(ar?' يومًا. نحتفظ بعدد الزيارات لكل يوم دون معرّفات أو حد زمني. سجلات الأمان: ':' days. Daily visit totals without identifiers are kept indefinitely. Security logs: ')+privacyPolicy.securityDays+(ar?' يومًا. سجل طلبات الخصوصية: ':' days. Privacy request log: ')+(privacyPolicy.dsrDays||730)+(ar?' يومًا من إغلاق الطلب. يُنفذ الحذف اليومي عند تشغيل مهمة الصيانة؛ خلال توقفها تتأخر الإزالة حتى تشغيلها.':' days after the request is closed. Daily maintenance performs expiry; if it is not running, removal waits for the next run.')],
     [ar?'الخدمات الخارجية':'Outside services',ar?'Streamlit / Snowflake يستضيف البيانات وقد يجمع بيانات تشغيل واتصالات وإحصاءات منصة. Google Fonts يستقبل بيانات طلب الخط مثل عنوان IP ومعلومات المتصفح. روابط Google Maps وX وTikTok ترسل بيانات اتصال للموقع المختار عند فتحها. WhatsApp / Meta يستقبل البيانات التي تختار إرسالها. GitHub يستضيف كود المصدر فقط؛ لا تُرفع إليه سجلات العملاء ضمن هذا التطبيق. مواقع المعالجة وسياسات الاحتفاظ لهذه الخدمات تحتاج مراجعة تعاقدية؛ قد تكون خارج المملكة.':'Streamlit / Snowflake hosts the data and may process connection metadata, operational logs and platform analytics. Google Fonts receives font-request metadata including IP address and browser information. Google Maps, X and TikTok receive connection data when you open their links. WhatsApp / Meta processes what you choose to send. GitHub hosts source code only; this app does not upload customer records there. These providers’ processing locations and retention require contractual review and may be outside Saudi Arabia.'],
     [ar?'الذكاء الاصطناعي':'AI processing',ar?'لا توجد خدمات OpenAI أو ChatGPT أو Anthropic أو Claude أو واجهات ذكاء اصطناعي متصلة. إرسال البيانات للذكاء الاصطناعي معطّل.':'No OpenAI, ChatGPT, Anthropic, Claude or other AI API is connected. AI data transfers are disabled.'],
     [ar?'حقوقك':'Your rights',ar?'يمكنك طلب الاطلاع أو نسخة من بياناتك وتصحيحها وحذفها وسحب الموافقة عبر المكتب. سحب الموافقة لا يلغي المعالجة السابقة؛ قد يتطلب الاحتفاظ النظامي معالجة الطلب يدويًا. تقديم شكوى عبر منصة حوكمة البيانات الوطنية التابعة لسدايا.':'Contact the office to request access, a copy, correction, erasure or withdrawal of consent. Withdrawal does not undo prior processing; any legally required retention needs manual review. Complaints can be submitted through SDAIA’s National Data Governance Platform.'],
@@ -912,10 +1003,37 @@ function sendNext(){
   inflight=eventQueue.shift();
   window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:setComponentValue',value:{...inflight.event,nonce:hostNonce},dataType:'json'},'*');
 }
+function updateDsrAvailability(){
+  var ready=Boolean(hostNonce && privacyPolicy.approved);
+  $('#dsrForm').hidden=!ready;
+  $('#dsrPaused').hidden=ready;
+}
+$('#dsrForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var form=this,button=$('#dsrSend'),status=$('#dsrStatus');
+  if(button.disabled||!privacyPolicy.approved||!hostNonce)return;
+  var name=$('#dsrName').value.trim(),mobile=$('#dsrMobile').value
+    .replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/[\s-]/g,'');
+  function message(value){
+    status.textContent=value;status.hidden=false;status.focus();
+  }
+  if(name.length<2){message(t.eName);$('#dsrName').focus();return}
+  if(!/^(?:0?5\d{8}|(?:\+?966)5\d{8})$/.test(mobile)){message(t.eMobile);$('#dsrMobile').focus();return}
+  var id=crypto.randomUUID();
+  status.hidden=true;button.disabled=true;button.textContent=t.fSending;
+  eventQueue.push({event:{kind:'privacy_request',id,name,mobile,request_type:$('#dsrType').value,
+    details:$('#dsrDetails').value.trim(),policy_version:privacyPolicy.version,acknowledged:$('#dsrAck').checked},
+    done:function(receipt){
+      button.disabled=false;button.textContent=t.dsrSend;
+      if(receipt.ok){form.reset();message(t.dsrOK+' · '+id.slice(0,8))}
+      else message(t.dsrFail);
+    }});
+  sendNext();
+});
 function receiveHost(args){
   recipientKey=args.recipientKey||"";
   hostNonce=args.nonce||hostNonce;
-  if(args.privacy){privacyPolicy=args.privacy;renderPrivacyFacts()}
+  if(args.privacy){privacyPolicy=args.privacy;renderPrivacyFacts();updateDsrAvailability()}
   if(inflight&&args.receipt&&args.receipt.id===inflight.event.id){
     var finished=inflight;inflight=null;if(finished.done)finished.done(args.receipt);
   }

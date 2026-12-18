@@ -119,11 +119,20 @@ class Store:
     def initialize(self):
         with self.connection() as c:
             c.execute('BEGIN IMMEDIATE')
+            dsr_schema = "CREATE TABLE IF NOT EXISTS dsr_requests (id TEXT PRIMARY KEY, received_at TEXT NOT NULL, request_type TEXT NOT NULL CHECK(request_type IN ('access','copy','correction','deletion','withdrawal')), channel TEXT NOT NULL CHECK(channel IN ('email','phone','in_person','letter','whatsapp','website')), requester_ref TEXT NOT NULL, identity_verified INTEGER NOT NULL DEFAULT 0, due_at TEXT NOT NULL, extended INTEGER NOT NULL DEFAULT 0, extension_reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK(status IN ('open','completed','refused')), closed_at TEXT, notes TEXT NOT NULL DEFAULT '')"
+            old_schema = c.execute("SELECT sql FROM sqlite_master WHERE name='dsr_requests'").fetchone()
+            if old_schema and "'website'" not in old_schema[0]:
+                # SQLite requires a table rebuild to widen the channel CHECK.
+                c.execute("ALTER TABLE dsr_requests RENAME TO old_dsr_requests")
+                c.execute(dsr_schema)
+                c.execute("INSERT INTO dsr_requests SELECT * FROM old_dsr_requests")
+                c.execute("DROP TABLE old_dsr_requests")
             for sql in [
                 '''CREATE TABLE IF NOT EXISTS analytics_control (
                     id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, version TEXT NOT NULL,
                     provider TEXT NOT NULL, country TEXT NOT NULL, days INTEGER NOT NULL, updated_at TEXT NOT NULL)''',
                 'CREATE TABLE IF NOT EXISTS consultations (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN (\'open\',\'closed\')), source TEXT NOT NULL, language TEXT NOT NULL, service TEXT NOT NULL, name TEXT NOT NULL, mobile TEXT NOT NULL, email TEXT NOT NULL, details TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\')',
+                'CREATE TABLE IF NOT EXISTS visit_history (day TEXT PRIMARY KEY, total INTEGER NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, visitor_hash TEXT NOT NULL, created_at TEXT NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS consents (id TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, request_id TEXT, purpose TEXT NOT NULL, decision INTEGER NOT NULL, policy_version TEXT NOT NULL, created_at TEXT NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS security_events (id TEXT PRIMARY KEY, category TEXT NOT NULL, created_at TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1)',
@@ -138,7 +147,7 @@ class Store:
                 'CREATE INDEX IF NOT EXISTS attachments_consultation ON attachments(consultation_id)',
                 'CREATE INDEX IF NOT EXISTS consultations_created ON consultations(created_at)',
                 'CREATE INDEX IF NOT EXISTS visits_created ON visits(created_at)',
-                "CREATE TABLE IF NOT EXISTS dsr_requests (id TEXT PRIMARY KEY, received_at TEXT NOT NULL, request_type TEXT NOT NULL CHECK(request_type IN ('access','copy','correction','deletion','withdrawal')), channel TEXT NOT NULL CHECK(channel IN ('email','phone','in_person','letter','whatsapp')), requester_ref TEXT NOT NULL, identity_verified INTEGER NOT NULL DEFAULT 0, due_at TEXT NOT NULL, extended INTEGER NOT NULL DEFAULT 0, extension_reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK(status IN ('open','completed','refused')), closed_at TEXT, notes TEXT NOT NULL DEFAULT '')",
+                dsr_schema,
             ]:
                 self.run(c, sql)
             if 'subject' not in [row['name'] for row in self.run(c, 'PRAGMA table_info(consultations)')]:
@@ -237,6 +246,16 @@ class Store:
         with self.connection() as c:
             return not self.run(c,"SELECT 1 FROM security_events WHERE category='retention_run' AND created_at>=?",(cutoff,)).fetchone()
 
+    @staticmethod
+    def _archive_visits(c, cutoff):
+        # Same transaction as expiry. A rolling cutoff can split a Riyadh day.
+        c.execute("""INSERT INTO visit_history(day,total)
+                     SELECT date(substr(created_at,1,19),'+3 hours') AS day, COUNT(*)
+                     FROM visits WHERE created_at<? GROUP BY day
+                     ON CONFLICT(day) DO UPDATE SET total=total+excluded.total""", (cutoff,))
+        c.execute('DELETE FROM visits WHERE created_at<?', (cutoff,))
+        c.execute("DELETE FROM consents WHERE purpose='analytics' AND created_at<?", (cutoff,))
+
     def purge_expired(self, policy):
         if not policy.approved:
             # A separate analytics approval must never expire other office records.
@@ -245,8 +264,7 @@ class Store:
                 if not config:
                     return False
                 cutoff = (datetime.now(timezone.utc)-timedelta(days=config['days'])).isoformat()
-                c.execute('DELETE FROM visits WHERE created_at<?', (cutoff,))
-                c.execute("DELETE FROM consents WHERE purpose='analytics' AND created_at<?", (cutoff,))
+                self._archive_visits(c, cutoff)
             self.security_event('retention_run')
             return True
         timestamp=datetime.now(timezone.utc)
@@ -256,8 +274,7 @@ class Store:
             self.run(c,'DELETE FROM attachments WHERE consultation_id IN (SELECT id FROM consultations WHERE created_at<?)',(cutoff(policy.requests_days),))
             self.run(c,'DELETE FROM consents WHERE request_id IN (SELECT id FROM consultations WHERE created_at<?)',(cutoff(policy.requests_days),))
             self.run(c,'DELETE FROM consultations WHERE created_at<?',(cutoff(policy.requests_days),))
-            self.run(c,'DELETE FROM visits WHERE created_at<?',(cutoff(policy.analytics_days),))
-            self.run(c,"DELETE FROM consents WHERE purpose='analytics' AND created_at<?",(cutoff(policy.analytics_days),))
+            self._archive_visits(c, cutoff(policy.analytics_days))
             self.run(c,'DELETE FROM security_events WHERE created_at<?',(cutoff(policy.security_days),))
             self.run(c,'DELETE FROM security_alerts WHERE created_at<?',(cutoff(policy.security_days),))
             self.run(c,'DELETE FROM login_attempts WHERE created_at<?',(cutoff(1),))
@@ -491,7 +508,11 @@ class Store:
                                   COUNT(*) AS n FROM visits WHERE created_at>=? AND created_at<?
                                   GROUP BY day ORDER BY day""", bounds)
             counts = {r['day']:r['n'] for r in daily}
-            browsers = c.execute('SELECT COUNT(DISTINCT visitor_hash) FROM visits WHERE created_at>=? AND created_at<?',
+            history = c.execute("SELECT day,total FROM visit_history WHERE day BETWEEN ? AND ?",
+                                (start.isoformat(),end.isoformat())).fetchall()
+            for row in history:
+                counts[row['day']] = counts.get(row['day'], 0) + row['total']
+            browsers = None if history else c.execute('SELECT COUNT(DISTINCT visitor_hash) FROM visits WHERE created_at>=? AND created_at<?',
                                  bounds).fetchone()[0]
             today_count = c.execute('SELECT COUNT(*) FROM visits WHERE created_at>=? AND created_at<?',
                                     (boundary(today),boundary(today+timedelta(days=1)))).fetchone()[0]
@@ -528,20 +549,45 @@ class Store:
     def add_dsr(self, request_type, channel, requester_ref, notes=''):
         if request_type not in self.DSR_TYPES or channel not in self.DSR_CHANNELS:
             raise ValueError('Invalid request type or channel')
+        return self._insert_dsr(str(uuid.uuid4()), request_type, channel, text(requester_ref, 120, True), notes)
+
+    def submit_dsr(self, event):
+        from privacy_config import POLICY_VERSION
+        kind = event.get('request_type')
+        if kind not in self.DSR_TYPES or event.get('policy_version') != POLICY_VERSION or event.get('acknowledged') is not True:
+            raise ValueError('Invalid privacy request')
+        name = text(event.get('name'), 120, True)
+        mobile = text(event.get('mobile'), 30, True)
+        if len(name) < 2 or not re.fullmatch(r'(?:0?5[0-9]{8}|(?:\+?966)5[0-9]{8})', mobile):
+            raise ValueError('Invalid contact details')
+        # Keep the original message separate from editable staff notes.
+        contact = json.dumps(dict(name=name, mobile=mobile, details=text(event.get('details',''),1000),
+                                  policy_version=POLICY_VERSION), ensure_ascii=False)
+        return self._insert_dsr(valid_id(event.get('id')), kind, 'website', contact, '')
+
+    def _insert_dsr(self, ident, request_type, channel, requester_ref, notes):
         received = datetime.now(timezone.utc)
-        ident = str(uuid.uuid4())
         with self.connection() as c:
             self.run(c, "INSERT INTO dsr_requests(id,received_at,request_type,channel,requester_ref,due_at,status,notes,extension_reason) VALUES (?,?,?,?,?,?,'open',?,?)",
                      (ident, received.isoformat(), request_type, channel,
-                      self.crypto.seal('dsr_requests', ident, 'requester_ref', text(requester_ref, 120, True)),
+                      self.crypto.seal('dsr_requests', ident, 'requester_ref', requester_ref),
                       (received + timedelta(days=30)).isoformat(),
                       self.crypto.seal('dsr_requests', ident, 'notes', text(notes, 2000)),
                       self.crypto.seal('dsr_requests', ident, 'extension_reason', '')))
         return ident
 
-    def dsr_requests(self, limit=100):
+    def dsr_requests(self, limit=100, offset=0):
         with self.connection() as c:
-            return [self.crypto.open_row('dsr_requests', row) for row in self.run(c, "SELECT * FROM dsr_requests ORDER BY status='open' DESC, due_at ASC LIMIT ?", (int(limit),))]
+            rows = self.run(c, """SELECT * FROM dsr_requests ORDER BY status='open' DESC, due_at ASC, id
+                                  LIMIT ? OFFSET ?""", (int(limit),int(offset)))
+            items = []
+            for row in rows:
+                item = self.crypto.open_row('dsr_requests', row)
+                if item['channel'] == 'website':
+                    contact = json.loads(item['requester_ref'])
+                    item.update(requester_ref=contact['name'], mobile=contact['mobile'], details=contact['details'])
+                items.append(item)
+            return items
 
     def update_dsr(self, ident, status, identity_verified, notes, extend_reason=''):
         if status not in ('open', 'completed', 'refused') or type(identity_verified) is not bool:
