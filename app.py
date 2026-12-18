@@ -35,7 +35,7 @@ try:
         show_admin(store, secret('ADMIN_PASSWORD'), phone, secret)
         st.stop()
     contact = store.settings(phone)
-    contact['whatsapp'] = phone
+    analytics_enabled = store.analytics_enabled(policy)
 except Exception as exc:
     # Log the exception type and code locations, without exception messages or
     # local variables that could contain consultation details or credentials.
@@ -64,14 +64,16 @@ body{background:#183756}
 if 'event_nonce' not in st.session_state:
     st.session_state.event_nonce = secrets.token_urlsafe(24)
 website = components.declare_component('alsabaan_website', path=str(ROOT / 'website'))
-event = website(contact=contact, privacy=policy.public(), nonce=st.session_state.event_nonce, receipt=st.session_state.get('receipt'), key='firm-website', default=None)
+event = website(contact=contact, privacy=dict(policy.public(),analyticsApproved=analytics_enabled), nonce=st.session_state.event_nonce, receipt=st.session_state.get('receipt'), key='firm-website', default=None)
 if isinstance(event, dict) and event.get('id') != st.session_state.get('last_event'):
     ident = event.get('id')
     if not isinstance(ident, str) or len(ident) > 40 or event.get('nonce') != st.session_state.event_nonce:
         st.stop()
     receipt = {'id': ident, 'ok': False}
     try:
-        if event.get('kind') in ('visit','request','consent') and not policy.approved:
+        if event.get('kind') in ('visit','consent') and not analytics_enabled:
+            raise ValueError('Visit recording is disabled.')
+        if event.get('kind') == 'request' and not policy.approved:
             raise ValueError('Privacy configuration must be approved before collection.')
         if event.get('kind') == 'delete_data':
             if event.get('confirmed') is not True:

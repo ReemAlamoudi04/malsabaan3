@@ -1,3 +1,9 @@
+## Visit controls and dates
+
+Under **Visits → Manage visit recording**, the office can separately review hosting and retention, enable consent-based analytics or pause it. The consultation gate remains independent. Without a stored choice, the deployment privacy setting supplies the initial default. An explicit pause takes precedence. Reconfirm if the policy version, hosting or retention changes. The analytics_control row holds that decision and its scope in the same SQLite database. Changes apply on reload. With consultation intake disabled, an approved analytics schedule expires only visits and their consent records, including after pausing. Run scheduled maintenance for independent expiry.
+
+Only public tabs with analytics consent are eligible. Reloading normally reuses the tab identifier. Distinct browsers count unique stored identifiers across the selected inclusive Riyadh dates. The today counter always uses today. This is not a count of people. A storage reset can erase past counts and the local approval. Run `python tests/browser_visits.py` with Chrome and Playwright for an isolated check of the controls, consent and public contact links.
+
 > Interface revision: at the owner’s request, the public **My data** section and links have been removed, and the consultation form no longer accepts document uploads. The server rejects new attachment payloads. Privacy rights are exercised by contacting the office; verified admin deletion remains. Historical attachments remain available to authorized admins and are still covered by deletion/retention. The original implementation notes below describe the underlying key-based erasure service, which now has no public self-service interface.
 
 # Privacy implementation, release decisions and tests
@@ -5,7 +11,7 @@
 ## What changed
 
 1. Audited actual flows before edits. No customer accounts/signup or AI were found, so no fictitious registration, account deletion or AI-consent interface was added. Privacy links now sit at the consultation acknowledgement, footer and data settings. Existing page is expanded in Arabic/English.
-2. Added server-time, policy-versioned consultation and analytics consent records. Old consents are not backfilled as though newly granted. Client analytics preferences from an old policy version prompt again. Fresh collection is disabled unless `PRIVACY_CONFIGURATION_APPROVED="true"`.
+2. Added server-time, policy-versioned consultation and analytics consent records. Old consents are not backfilled as though newly granted. Client analytics preferences from an old policy version prompt again. Fresh consultation collection is disabled unless `PRIVACY_CONFIGURATION_APPROVED="true"`.
 3. Added My data (footer → My data, or Privacy page): private-key proof, confirmation, hard deletion of all matching enquiries/notes/attachments/consents/visits; browser `alsabaan-*` storage/form/upload buffer cleanup. Admin individual deletion needs current password plus an identity-verification confirmation. Older requests can be searched; no public delete-by-email/phone endpoint exists.
 4. Added PII-free security logging, auth/access/download thresholds, persistent alert queue and optional SMTP delivery, an admin Security monitoring panel and `BREACH_PLAN.md`. Bulk table CSV export is disabled. Existing individual downloads are logged when clicked; browser copies are not revocable.
 5. Added configurable retention and `maintenance.py`. Fresh automatic maintenance runs at most daily on app activity; a host scheduler must run hourly for independent expiry and alert delivery. No live purge or external alert was run during development.
@@ -19,7 +25,7 @@
 - Set `ANALYTICS_SALT` to a unique random secret (32+ characters); rotate with a plan for old unowned hashes.
 - Set `SECURITY_ALERT_TO`, `SMTP_HOST/PORT/FROM/USERNAME/PASSWORD` to a monitored mailbox/approved processor. Test delivery. Assign named incident commander, responder and backup in the breach plan. App deployment does not provision mailbox, on-call service or scheduler.
 - Verify provider contracts/subprocessors, hosting logs, platform analytics, backups, exported files, WhatsApp retention and cross-border transfer conditions. No code can certify deletion of those copies. Add actual SMTP provider/country/retention to the notice when selected.
-- Keep `PRIVACY_CONFIGURATION_APPROVED="false"` until those decisions are made. The current live website is unchanged by these local edits; deploying this unapproved configuration intentionally disables new public submissions/analytics, not existing admin access or deletion.
+- Keep `PRIVACY_CONFIGURATION_APPROVED="false"` until those decisions are made. The current live website is unchanged by these local edits; deploying this unapproved configuration intentionally disables new public submissions and defaults analytics to off, not existing admin access or deletion.
 
 ## Where hosting is today
 

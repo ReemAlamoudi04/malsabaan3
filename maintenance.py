@@ -22,10 +22,15 @@ def main():
         print('Days (requests / analytics / security):',policy.requests_days,policy.analytics_days,policy.security_days)
         print('SMTP alert settings present:',all(os.environ.get(k) for k in ('SECURITY_ALERT_TO','SMTP_HOST','SMTP_FROM','SMTP_PASSWORD')))
         return
+    path = os.environ.get('DATABASE_PATH', str(Path(__file__).parent/'data/preview.sqlite3'))
+    if not policy.approved and not Path(path).is_file():
+        raise SystemExit('No database to maintain.')
+    store=Store(path)
+    if not store.purge_expired(policy):
+        raise SystemExit('Retention not run: no approved configuration.')
     if not policy.approved:
-        raise SystemExit('Retention not run: approve configuration first.')
-    store=Store(os.environ.get('DATABASE_PATH',str(Path(__file__).parent/'data/preview.sqlite3')))
-    store.purge_expired(policy)
+        print('Analytics expiry only. Other records were not changed.')
+        return
     if not deliver_alerts(store,os.environ.get):
         raise SystemExit('Retention completed, but email alerts are not configured or delivery failed.')
     print('Maintenance completed.')

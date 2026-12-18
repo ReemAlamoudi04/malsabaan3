@@ -841,14 +841,14 @@ try{if(localStorage.getItem('alsabaan-consent-policy')==='2026-11-22.1')analytic
 if(analyticsConsent!=='accepted'&&analyticsConsent!=='essential')analyticsConsent=null;
 $('#cookieNotice').hidden=analyticsConsent!==null;
 function queueVisit(){
-  if(!privacyPolicy.approved||analyticsConsent!=='accepted'||!hostNonce||visitQueued)return;
+  if(!privacyPolicy.analyticsApproved||analyticsConsent!=='accepted'||!hostNonce||visitQueued)return;
   visitQueued=true;
-  eventQueue.push({event:{kind:'visit',owner_token:analyticsToken(),analytics_consent:true,policy_version:privacyPolicy.version,id:browserId(sessionStorage,'alsabaan-visit'),visitor:browserId(localStorage,'alsabaan-visitor')}});
+  eventQueue.push({event:{kind:'visit',owner_token:analyticsToken(),analytics_consent:true,policy_version:privacyPolicy.version,id:browserId('sessionStorage','alsabaan-visit'),visitor:browserId('localStorage','alsabaan-visitor')}});
   sendNext();
 }
 function setCookieConsent(choice){
   analyticsConsent=choice;
-  if(hostNonce&&privacyPolicy.approved){eventQueue.push({event:{kind:'consent',id:crypto.randomUUID(),owner_token:analyticsToken(),decision:choice==='accepted',policy_version:privacyPolicy.version}});sendNext()}
+  if(hostNonce&&privacyPolicy.analyticsApproved){eventQueue.push({event:{kind:'consent',id:crypto.randomUUID(),owner_token:analyticsToken(),decision:choice==='accepted',policy_version:privacyPolicy.version}});sendNext()}
   try{
     localStorage.setItem('alsabaan-consent',choice);
     localStorage.setItem('alsabaan-consent-policy',privacyPolicy.version);
@@ -890,17 +890,18 @@ function renderPrivacyFacts(){
       'جميع حقول نموذج الاستشارة إلزامية: الاسم، رقم الجوال، البريد الإلكتروني، نوع الاستشارة، الموضوع، الوصف، والموافقة؛ لأننا نحتاجها لفهم طلبك والتواصل معك. إذا لم ترغب في تقديمها فلن نتمكن من استقبال طلبك عبر الموقع، ويمكنك الاتصال بالمكتب مباشرة بدلًا من ذلك. الإحصاءات اختيارية، ورفضها لا يؤثر على استخدامك للموقع.':
       'All consultation form fields are required: name, mobile number, email, consultation type, subject, description and consent, because we need them to understand your request and contact you. If you prefer not to provide them, we cannot receive your request through the website; you can call the office directly instead. Analytics is optional, and refusing it does not affect your use of the site.'],
     [ar?'الاستضافة ومكان التخزين':'Hosting and storage location',privacyPolicy.provider+' — '+privacyPolicy.country+'. '+(ar?'تُحفظ قاعدة SQLite والمرفقات داخل تخزين الخادم؛ لا يوجد تخزين سعودي مؤكد لهذا النشر.':'SQLite and attachments are on the hosting server’s local disk. This deployment is not confirmed to use Saudi storage.')],
-    [ar?'مدة الاحتفاظ':'Retention', (privacyPolicy.approved?'':(ar?'مدد مقترحة غير مفعّلة بعد: ':'Proposed periods, not yet active: '))+(ar?'الطلبات والمرفقات: ':'Requests and attachments: ')+privacyPolicy.requestsDays+(ar?' يومًا من الإنشاء. الإحصاءات والموافقة عليها: ':' days from creation. Analytics and its consent: ')+privacyPolicy.analyticsDays+(ar?' يومًا. سجلات الأمان: ':' days. Security logs: ')+privacyPolicy.securityDays+(ar?' يومًا. سجل طلبات الخصوصية: ':' days. Privacy request log: ')+(privacyPolicy.dsrDays||730)+(ar?' يومًا من إغلاق الطلب. يُنفذ الحذف اليومي عند تشغيل مهمة الصيانة؛ خلال توقفها تتأخر الإزالة حتى تشغيلها.':' days after the request is closed. Daily maintenance performs expiry; if it is not running, removal waits for the next run.')],
+    [ar?'مدة الاحتفاظ':'Retention', (privacyPolicy.approved?'':(ar?'مدد مقترحة للطلبات والسجلات. راجع حالة الإحصاءات أدناه. ':'Proposed request and log periods. See analytics status below. '))+(ar?'الطلبات والمرفقات: ':'Requests and attachments: ')+privacyPolicy.requestsDays+(ar?' يومًا من الإنشاء. الإحصاءات والموافقة عليها: ':' days from creation. Analytics and its consent: ')+privacyPolicy.analyticsDays+(ar?' يومًا. سجلات الأمان: ':' days. Security logs: ')+privacyPolicy.securityDays+(ar?' يومًا. سجل طلبات الخصوصية: ':' days. Privacy request log: ')+(privacyPolicy.dsrDays||730)+(ar?' يومًا من إغلاق الطلب. يُنفذ الحذف اليومي عند تشغيل مهمة الصيانة؛ خلال توقفها تتأخر الإزالة حتى تشغيلها.':' days after the request is closed. Daily maintenance performs expiry; if it is not running, removal waits for the next run.')],
     [ar?'الخدمات الخارجية':'Outside services',ar?'Streamlit / Snowflake يستضيف البيانات وقد يجمع بيانات تشغيل واتصالات وإحصاءات منصة. Google Fonts يستقبل بيانات طلب الخط مثل عنوان IP ومعلومات المتصفح. روابط Google Maps وX وTikTok ترسل بيانات اتصال للموقع المختار عند فتحها. WhatsApp / Meta يستقبل البيانات التي تختار إرسالها. GitHub يستضيف كود المصدر فقط؛ لا تُرفع إليه سجلات العملاء ضمن هذا التطبيق. مواقع المعالجة وسياسات الاحتفاظ لهذه الخدمات تحتاج مراجعة تعاقدية؛ قد تكون خارج المملكة.':'Streamlit / Snowflake hosts the data and may process connection metadata, operational logs and platform analytics. Google Fonts receives font-request metadata including IP address and browser information. Google Maps, X and TikTok receive connection data when you open their links. WhatsApp / Meta processes what you choose to send. GitHub hosts source code only; this app does not upload customer records there. These providers’ processing locations and retention require contractual review and may be outside Saudi Arabia.'],
     [ar?'الذكاء الاصطناعي':'AI processing',ar?'لا توجد خدمات OpenAI أو ChatGPT أو Anthropic أو Claude أو واجهات ذكاء اصطناعي متصلة. إرسال البيانات للذكاء الاصطناعي معطّل.':'No OpenAI, ChatGPT, Anthropic, Claude or other AI API is connected. AI data transfers are disabled.'],
     [ar?'حقوقك':'Your rights',ar?'يمكنك طلب الاطلاع أو نسخة من بياناتك وتصحيحها وحذفها وسحب الموافقة عبر المكتب. سحب الموافقة لا يلغي المعالجة السابقة؛ قد يتطلب الاحتفاظ النظامي معالجة الطلب يدويًا. تقديم شكوى عبر منصة حوكمة البيانات الوطنية التابعة لسدايا.':'Contact the office to request access, a copy, correction, erasure or withdrawal of consent. Withdrawal does not undo prior processing; any legally required retention needs manual review. Complaints can be submitted through SDAIA’s National Data Governance Platform.'],
-    [ar?'حالة النشر':'Deployment status',privacyPolicy.approved?(ar?'تم تفعيل الإعدادات من مشغّل الموقع.':'The operator has enabled the configuration.'):(ar?'مسودة إعدادات: لم تُعتمد مدد الاحتفاظ والاستضافة بعد؛ جمع الطلبات والإحصاءات الجديدة معطّل.':'Configuration draft: retention and hosting disclosures have not been approved; new request and analytics collection is disabled.')]
+    [ar?'حالة النشر':'Deployment status',(privacyPolicy.approved?(ar?'استقبال الطلبات مفعّل. ':'Consultation intake enabled. '):(ar?'استقبال الطلبات متوقف. ':'Consultation intake paused. '))+
+      (privacyPolicy.analyticsApproved?(ar?'تُسجّل الزيارات بعد الموافقة على الإحصاءات فقط.':'Visits are recorded only with analytics consent.'):(ar?'تسجيل الزيارات متوقف.':'Visit recording paused.'))]
   ];
   var root=$('#privacyFacts');root.textContent='';
   facts.forEach(function(f){var h=document.createElement('h3'),p=document.createElement('p');h.textContent=f[0];p.textContent=f[1];root.appendChild(h);root.appendChild(p)});
 }
-function browserId(storage,key){
-  try{var value=storage.getItem(key);if(value)return value;value=crypto.randomUUID();storage.setItem(key,value);return value}catch(e){return crypto.randomUUID()}
+function browserId(area,key){
+  try{var storage=window[area],value=storage.getItem(key);if(value)return value;value=crypto.randomUUID();storage.setItem(key,value);return value}catch(e){return crypto.randomUUID()}
 }
 function sendNext(){
   if(!hostNonce||inflight||!eventQueue.length)return;
@@ -962,7 +963,7 @@ document.addEventListener('click',function(e){
 
 render();
 if(location.hash)goTo(location.hash,false);
-applyContactConfig(window.LAW_OFFICE_CONFIG);
+if(window.parent===window)applyContactConfig(window.LAW_OFFICE_CONFIG);
 if(window.parent!==window){
   // Streamlit creates component frames with scrolling disabled. Explicitly enable
   // native iframe scrolling; viewport-height framing keeps sticky UI in view.

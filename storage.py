@@ -66,8 +66,11 @@ def attachment(item):
 
 def validate_settings(data):
     result = {k: data.get(k, v) for k, v in DEFAULTS.items()}
+    result['whatsapp'] = str(result['whatsapp']).translate(str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹','01234567890123456789'))
     result['whatsapp'] = re.sub(r'[+\s()-]', '', str(result['whatsapp']))
-    if not re.fullmatch(r'\d{8,15}', result['whatsapp']):
+    if re.fullmatch(r'05[0-9]{8}', result['whatsapp']):
+        result['whatsapp'] = '966' + result['whatsapp'][1:]
+    if not re.fullmatch(r'[1-9][0-9]{7,14}', result['whatsapp']):
         raise ValueError('Enter a phone number including its country code.')
     for field in ['address_ar', 'address_en', 'hours_ar', 'hours_en']:
         result[field] = text(result[field], 300, True)
@@ -113,6 +116,9 @@ class Store:
     def initialize(self):
         with self.connection() as c:
             for sql in [
+                '''CREATE TABLE IF NOT EXISTS analytics_control (
+                    id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, version TEXT NOT NULL,
+                    provider TEXT NOT NULL, country TEXT NOT NULL, days INTEGER NOT NULL, updated_at TEXT NOT NULL)''',
                 'CREATE TABLE IF NOT EXISTS consultations (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN (\'open\',\'closed\')), source TEXT NOT NULL, language TEXT NOT NULL, service TEXT NOT NULL, name TEXT NOT NULL, mobile TEXT NOT NULL, email TEXT NOT NULL, details TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\')',
                 'CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, visitor_hash TEXT NOT NULL, created_at TEXT NOT NULL)',
                 'CREATE TABLE IF NOT EXISTS consents (id TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, request_id TEXT, purpose TEXT NOT NULL, decision INTEGER NOT NULL, policy_version TEXT NOT NULL, created_at TEXT NOT NULL)',
@@ -225,7 +231,16 @@ class Store:
 
     def purge_expired(self, policy):
         if not policy.approved:
-            return False
+            # A separate analytics approval must never expire other office records.
+            with self.connection() as c:
+                config = c.execute('SELECT days FROM analytics_control WHERE id=1').fetchone()
+                if not config:
+                    return False
+                cutoff = (datetime.now(timezone.utc)-timedelta(days=config['days'])).isoformat()
+                c.execute('DELETE FROM visits WHERE created_at<?', (cutoff,))
+                c.execute("DELETE FROM consents WHERE purpose='analytics' AND created_at<?", (cutoff,))
+            self.security_event('retention_run')
+            return True
         timestamp=datetime.now(timezone.utc)
         cutoff=lambda days:(timestamp-timedelta(days=days)).isoformat()
         with self.connection() as c:
@@ -363,6 +378,47 @@ class Store:
             raise ValueError('Invalid status')
         with self.connection() as c:
             self.run(c, 'UPDATE consultations SET status=?,notes=?,updated_at=? WHERE id=?', (status, text(notes, 5000), now(), valid_id(ident)))
+
+    def analytics_enabled(self, policy):
+        from privacy_config import POLICY_VERSION
+        with self.connection() as c:
+            row = c.execute('SELECT * FROM analytics_control WHERE id=1').fetchone()
+        if row is None:
+            return policy.approved
+        return bool(row['enabled']) and (row['version'], row['provider'], row['country'], row['days']) == (
+            POLICY_VERSION, policy.provider, policy.country, policy.analytics_days)
+
+    def set_analytics(self, policy, enabled):
+        from privacy_config import POLICY_VERSION
+        if type(enabled) is not bool:
+            raise ValueError('Invalid analytics choice')
+        with self.connection() as c:
+            c.execute('''INSERT OR REPLACE INTO analytics_control
+                         (id,enabled,version,provider,country,days,updated_at) VALUES (1,?,?,?,?,?,?)''',
+                      (enabled, POLICY_VERSION, policy.provider, policy.country, policy.analytics_days, now()))
+
+    def visit_report(self, start, end):
+        """Riyadh calendar dates, inclusive. Count browsers across the whole period."""
+        if start > end:
+            raise ValueError('Invalid date range')
+        zone = timezone(timedelta(hours=3))
+
+        def boundary(day):
+            return datetime.combine(day, datetime.min.time(), tzinfo=zone).astimezone(timezone.utc).isoformat()
+
+        today = datetime.now(zone).date()
+        with self.connection() as c:
+            c.execute('BEGIN')
+            bounds = (boundary(start), boundary(end + timedelta(days=1)))
+            daily = c.execute("""SELECT substr(datetime(substr(created_at,1,19),'+3 hours'),1,10) AS day,
+                                  COUNT(*) AS n FROM visits WHERE created_at>=? AND created_at<?
+                                  GROUP BY day ORDER BY day""", bounds)
+            counts = {r['day']:r['n'] for r in daily}
+            browsers = c.execute('SELECT COUNT(DISTINCT visitor_hash) FROM visits WHERE created_at>=? AND created_at<?',
+                                 bounds).fetchone()[0]
+            today_count = c.execute('SELECT COUNT(*) FROM visits WHERE created_at>=? AND created_at<?',
+                                    (boundary(today),boundary(today+timedelta(days=1)))).fetchone()[0]
+        return dict(daily=counts, visits=sum(counts.values()), visitors=browsers, today=today_count)
 
     def metrics(self):
         with self.connection() as c:

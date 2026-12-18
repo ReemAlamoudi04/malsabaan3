@@ -21,6 +21,55 @@ class SeparationTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.store=Store(str(Path(self.tmp.name)/'db.sqlite3'))
 
+
+    def test_analytics_approval_and_expiry_are_independent(self):
+        config = PrivacyConfig()
+        self.assertFalse(self.store.analytics_enabled(config))
+        self.store.set_analytics(config, True)
+        self.assertTrue(self.store.analytics_enabled(config))
+        self.assertFalse(self.store.analytics_enabled(replace(config, country='Another country')))
+        self.assertFalse(self.store.analytics_enabled(replace(config, analytics_days=60)))
+        self.store.visit(visit(TOKEN_C), 'salt')
+        self.store.set_analytics(config, False)
+        self.assertFalse(self.store.analytics_enabled(config))
+        with self.store.connection() as c:
+            c.execute("UPDATE visits SET created_at='2020-01-01'")
+            c.execute("UPDATE consents SET created_at='2020-01-01'")
+            c.execute("INSERT INTO security_events VALUES('keep','admin_login','2020-01-01',1)")
+        self.assertTrue(self.store.purge_expired(config))
+        with self.store.connection() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM visits").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT count(*) FROM consents").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT count(*) FROM security_events WHERE id='keep'").fetchone()[0], 1)
+
+    def test_date_range_riyadh_and_distinct_browsers(self):
+        from datetime import date
+        start = date(2026, 10, 1)
+        end = date(2026, 11, 30)
+        with self.store.connection() as c:
+            for i, (ts, browser) in enumerate([
+                ('2026-09-30T20:59:59.999999+00:00','outside'),
+                ('2026-09-30T21:00:00+00:00','one'),
+                ('2026-10-01T20:59:59.999999+00:00','one'),
+                ('2026-11-30T20:59:59+00:00','two'),
+                ('2026-11-30T21:00:00+00:00','outside')
+            ]):
+                c.execute('INSERT INTO visits(id,visitor_hash,created_at,owner_hash) VALUES (?,?,?,?)',
+                          (str(i),browser,ts,''))
+        report = self.store.visit_report(start,end)
+        self.assertEqual(report['daily'],{'2026-10-01':2,'2026-11-30':1})
+        self.assertEqual((report['visits'],report['visitors']),(3,2))
+        self.assertEqual(self.store.visit_report(start,start)['visitors'],1)
+        with self.assertRaises(ValueError):
+            self.store.visit_report(end,start)
+
+    def test_office_number_formats(self):
+        for phone in ['٠٥٥١٢٣٤٥٦٧','055 123 4567','+966 55 123 4567']:
+            self.store.save_settings(dict(DEFAULTS,whatsapp=phone))
+            self.assertEqual(self.store.settings('966500000000')['whatsapp'],'966551234567')
+        with self.assertRaises(ValueError):
+            self.store.save_settings(dict(DEFAULTS,whatsapp='000000000'))
+
     def test_analytics_cannot_reuse_a_consultation_key(self):
         item=event();item['attachments']=[];self.store.request(item)
         with self.assertRaises(ValueError):self.store.visit(visit(TOKEN_A),'salt')
