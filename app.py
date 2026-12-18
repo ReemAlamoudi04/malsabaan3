@@ -22,11 +22,12 @@ def secret(key, default=''):
         return default
 
 @st.cache_resource
-def storage():
+def storage(schema_version):
     return Store(path=str(ROOT / 'data/preview.sqlite3'))
 
 try:
-    store = storage()
+    # Invalidate pre-upgrade Streamlit handles so Store initializes analytics_control.
+    store = storage(schema_version="analytics-control-v1")
     policy = PrivacyConfig.load(secret)
     if store.maintenance_due():
         store.purge_expired(policy)
